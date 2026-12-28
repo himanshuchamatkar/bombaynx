@@ -1,0 +1,93 @@
+export type Locale = 'en' | 'hi';
+
+export interface Category {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_hi: string;
+  description_en: string;
+  description_hi: string;
+  cover_image_url: string;
+  is_special_section: boolean;
+  is_visible: boolean;
+  sort_order: number;
+  created_at?: string;
+}
+
+export interface Article {
+  id: string;
+  article_number: string;
+  category_id: string;
+  title_en: string;
+  title_hi: string;
+  fit_or_type: string;
+  sizes: string[];
+  quantity: number;
+  image_url: string;
+  is_new_arrival: boolean;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type GalleryItemType = 'store' | 'product' | 'lookbook';
+
+export interface GalleryItem {
+  id: string;
+  image_url: string;
+  caption_en: string;
+  caption_hi: string;
+  item_type: GalleryItemType;
+  created_at?: string;
+}
+
+export interface Review {
+  id: string;
+  customer_name: string;
+  rating: number;
+  comment_en: string;
+  comment_hi: string;
+  customer_photo_url?: string | null;
+  permission_granted: boolean;
+  is_featured: boolean;
+  created_at?: string;
+}
+
+export interface ShopSettings {
+  id: number;
+  announcement_en: string;
+  announcement_hi: string;
+  phone_primary: string;
+  phone_secondary: string;
+  address_en: string;
+  address_hi: string;
+  maps_url: string;
+  google_review_url: string;
+  instagram_url: string;
+  instagram_handle: string;
+  whatsapp_community_url: string;
+  whatsapp_number: string;
+  hero_media_url: string;
+  hero_media_type: 'image' | 'video';
+  hero_mobile_media_url?: string;
+  hero_mobile_media_type?: 'image' | 'video';
+  store_hours_en: string;
+  store_hours_hi: string;
+  updated_at?: string;
+}
+
+export interface LocalDatabase {
+  categories: Category[];
+  articles: Article[];
+  gallery_items: GalleryItem[];
+  reviews: Review[];
+  shop_settings: ShopSettings;
+}
+
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
+
+export function getStockStatus(quantity: number): StockStatus {
+  if (quantity <= 0) return 'out_of_stock';
+  if (quantity <= 5) return 'low_stock';
+  return 'in_stock';
+}

@@ -1,0 +1,9 @@
+.next
+node_modules
+.env.local
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+data/local-db.json
+public/uploads/*
+!public/uploads/.gitkeep

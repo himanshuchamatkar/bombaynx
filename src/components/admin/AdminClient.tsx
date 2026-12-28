@@ -1,0 +1,1658 @@
+'use client';
+
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import Link from 'next/link';
+import {
+  LayoutDashboard,
+  FolderKanban,
+  Shirt,
+  Image as ImageIcon,
+  MessageSquareQuote,
+  Settings,
+  Plus,
+  Minus,
+  Pencil,
+  Trash2,
+  Eye,
+  EyeOff,
+  ArrowUp,
+  ArrowDown,
+  LogOut,
+  Search,
+  Upload,
+  CheckCircle2,
+  AlertTriangle,
+  ExternalLink,
+  Star,
+  Lock,
+} from 'lucide-react';
+import type {
+  Article,
+  Category,
+  GalleryItemType,
+  LocalDatabase,
+  ShopSettings,
+} from '@/lib/types';
+import { DATA_MODE, dataService } from '@/lib/data-service';
+import { supabaseSignIn } from '@/lib/supabase';
+import { LogoMark } from '@/components/LogoMark';
+import { ArticleModal, CategoryModal } from './AdminModals';
+import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
+
+type Tab = 'overview' | 'articles' | 'categories' | 'gallery' | 'reviews' | 'settings';
+
+export function AdminClient() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [db, setDb] = useState<LocalDatabase | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Article filters & modal
+  const [articleSearch, setArticleSearch] = useState('');
+  const [articleCatFilter, setArticleCatFilter] = useState('all');
+  const [editingArticle, setEditingArticle] = useState<Article | null | 'new'>(null);
+
+  // Category modal
+  const [editingCategory, setEditingCategory] = useState<Category | null | 'new'>(null);
+
+  // Gallery form
+  const [galUrl, setGalUrl] = useState('');
+  const [galCapEn, setGalCapEn] = useState('');
+  const [galCapHi, setGalCapHi] = useState('');
+  const [galCapHiEdited, setGalCapHiEdited] = useState(false);
+  const [galType, setGalType] = useState<GalleryItemType>('store');
+  const [galUploading, setGalUploading] = useState(false);
+
+  // Review form
+  const [revName, setRevName] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revCommentEn, setRevCommentEn] = useState('');
+  const [revCommentHi, setRevCommentHi] = useState('');
+  const [revCommentHiEdited, setRevCommentHiEdited] = useState(false);
+  const [revPhotoUrl, setRevPhotoUrl] = useState('');
+  const [revPermission, setRevPermission] = useState(false);
+  const [revUploading, setRevUploading] = useState(false);
+
+  // Settings draft
+  const [settingsDraft, setSettingsDraft] = useState<ShopSettings | null>(null);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroMobileUploading, setHeroMobileUploading] = useState(false);
+  const [annHiEdited, setAnnHiEdited] = useState(true);
+  const [addrHiEdited, setAddrHiEdited] = useState(true);
+  const [hoursHiEdited, setHoursHiEdited] = useState(true);
+
+  const galTranslate = useAutoTranslate({
+    sourceText: galCapEn,
+    hindiValue: galCapHi,
+    setHindiValue: setGalCapHi,
+    manuallyEdited: galCapHiEdited,
+  });
+
+  const revTranslate = useAutoTranslate({
+    sourceText: revCommentEn,
+    hindiValue: revCommentHi,
+    setHindiValue: setRevCommentHi,
+    manuallyEdited: revCommentHiEdited,
+  });
+
+  const annTranslate = useAutoTranslate({
+    sourceText: settingsDraft?.announcement_en ?? '',
+    hindiValue: settingsDraft?.announcement_hi ?? '',
+    setHindiValue: (val) =>
+      setSettingsDraft((prev) => (prev ? { ...prev, announcement_hi: val } : prev)),
+    manuallyEdited: annHiEdited,
+  });
+
+  const addrTranslate = useAutoTranslate({
+    sourceText: settingsDraft?.address_en ?? '',
+    hindiValue: settingsDraft?.address_hi ?? '',
+    setHindiValue: (val) =>
+      setSettingsDraft((prev) => (prev ? { ...prev, address_hi: val } : prev)),
+    manuallyEdited: addrHiEdited,
+  });
+
+  const hoursTranslate = useAutoTranslate({
+    sourceText: settingsDraft?.store_hours_en ?? '',
+    hindiValue: settingsDraft?.store_hours_hi ?? '',
+    setHindiValue: (val) =>
+      setSettingsDraft((prev) => (prev ? { ...prev, store_hours_hi: val } : prev)),
+    manuallyEdited: hoursHiEdited,
+  });
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await dataService.getCatalog();
+      setDb(data);
+      setSettingsDraft(data.shop_settings);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to load data');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    async function checkAuth() {
+      if (DATA_MODE === 'supabase') {
+        const token = window.localStorage.getItem('bombay_nx_admin_token');
+        setIsAuthenticated(Boolean(token));
+        setAuthChecked(true);
+        if (token) refreshData();
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth', { cache: 'no-store' });
+        const data = (await res.json()) as { authenticated: boolean };
+        setIsAuthenticated(data.authenticated);
+        if (data.authenticated) refreshData();
+      } finally {
+        setAuthChecked(true);
+      }
+    }
+    checkAuth();
+  }, [refreshData]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      if (DATA_MODE === 'supabase') {
+        const session = await supabaseSignIn(username.trim(), password);
+        window.localStorage.setItem('bombay_nx_admin_token', session.access_token);
+        setIsAuthenticated(true);
+        refreshData();
+      } else {
+        const res = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: username.trim(), password }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        window.localStorage.setItem('bombay_nx_admin_token', data.token);
+        setIsAuthenticated(true);
+        refreshData();
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Invalid credentials');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    window.localStorage.removeItem('bombay_nx_admin_token');
+    if (DATA_MODE !== 'supabase') {
+      await fetch('/api/auth', { method: 'DELETE' });
+    }
+    setIsAuthenticated(false);
+    setDb(null);
+  };
+
+  // Stock quick +/- updater
+  const adjustStock = async (article: Article, delta: number) => {
+    const nextQty = Math.max(0, article.quantity + delta);
+    try {
+      const updated = await dataService.updateArticle(article.id, { quantity: nextQty });
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              articles: prev.articles.map((a) => (a.id === article.id ? updated : a)),
+            }
+          : prev
+      );
+      showToast(`#${article.article_number} stock updated to ${nextQty}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update stock');
+    }
+  };
+
+  const handleSaveArticle = async (payload: Omit<Article, 'id'>, existingId?: string) => {
+    if (existingId) {
+      const updated = await dataService.updateArticle(existingId, payload);
+      setDb((prev) =>
+        prev
+          ? { ...prev, articles: prev.articles.map((a) => (a.id === existingId ? updated : a)) }
+          : prev
+      );
+      showToast(`Updated article #${updated.article_number}`);
+    } else {
+      const created = await dataService.createArticle(payload);
+      setDb((prev) => (prev ? { ...prev, articles: [created, ...prev.articles] } : prev));
+      showToast(`Added article #${created.article_number}`);
+    }
+  };
+
+  const handleDeleteArticle = async (article: Article) => {
+    if (!window.confirm(`Delete article #${article.article_number} (${article.title_en})?`)) return;
+    await dataService.deleteArticle(article.id);
+    setDb((prev) =>
+      prev ? { ...prev, articles: prev.articles.filter((a) => a.id !== article.id) } : prev
+    );
+    showToast(`Deleted #${article.article_number}`);
+  };
+
+  const handleSaveCategory = async (payload: Omit<Category, 'id'>, existingId?: string) => {
+    if (existingId) {
+      const updated = await dataService.updateCategory(existingId, payload);
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              categories: prev.categories
+                .map((c) => (c.id === existingId ? updated : c))
+                .sort((a, b) => a.sort_order - b.sort_order),
+            }
+          : prev
+      );
+      showToast(`Updated category "${updated.name_en}"`);
+    } else {
+      const created = await dataService.createCategory(payload);
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              categories: [...prev.categories, created].sort((a, b) => a.sort_order - b.sort_order),
+            }
+          : prev
+      );
+      showToast(`Added category "${created.name_en}"`);
+    }
+  };
+
+  const toggleCategoryVisibility = async (cat: Category) => {
+    const updated = await dataService.updateCategory(cat.id, { is_visible: !cat.is_visible });
+    setDb((prev) =>
+      prev
+        ? { ...prev, categories: prev.categories.map((c) => (c.id === cat.id ? updated : c)) }
+        : prev
+    );
+    showToast(`${cat.name_en} is now ${updated.is_visible ? 'visible' : 'hidden'}`);
+  };
+
+  const moveCategory = async (cat: Category, dir: -1 | 1) => {
+    if (!db) return;
+    const sorted = [...db.categories].sort((a, b) => a.sort_order - b.sort_order);
+    const idx = sorted.findIndex((c) => c.id === cat.id);
+    const swapIdx = idx + dir;
+    if (swapIdx < 0 || swapIdx >= sorted.length) return;
+    const other = sorted[swapIdx];
+    await Promise.all([
+      dataService.updateCategory(cat.id, { sort_order: other.sort_order }),
+      dataService.updateCategory(other.id, { sort_order: cat.sort_order }),
+    ]);
+    await refreshData();
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    if (!window.confirm(`Delete category "${cat.name_en}" and its articles?`)) return;
+    await dataService.deleteCategory(cat.id);
+    await refreshData();
+    showToast(`Deleted "${cat.name_en}"`);
+  };
+
+  const handleAddGallery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!galUrl.trim()) return;
+    const created = await dataService.createGalleryItem({
+      image_url: galUrl.trim(),
+      caption_en: galCapEn.trim(),
+      caption_hi: galCapHi.trim(),
+      item_type: galType,
+    });
+    setDb((prev) =>
+      prev ? { ...prev, gallery_items: [created, ...prev.gallery_items] } : prev
+    );
+    setGalUrl('');
+    setGalCapEn('');
+    setGalCapHi('');
+    setGalCapHiEdited(false);
+    showToast('Added photo to gallery');
+  };
+
+  const handleAddReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!revName.trim() || !revCommentEn.trim()) return;
+    const created = await dataService.createReview({
+      customer_name: revName.trim(),
+      rating: revRating,
+      comment_en: revCommentEn.trim(),
+      comment_hi: revCommentHi.trim(),
+      customer_photo_url: revPhotoUrl.trim() || null,
+      permission_granted: revPermission,
+      is_featured: true,
+    });
+    setDb((prev) => (prev ? { ...prev, reviews: [created, ...prev.reviews] } : prev));
+    setRevName('');
+    setRevRating(5);
+    setRevCommentEn('');
+    setRevCommentHi('');
+    setRevCommentHiEdited(false);
+    setRevPhotoUrl('');
+    setRevPermission(false);
+    showToast('Added customer review');
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settingsDraft) return;
+    const updated = await dataService.updateSettings(settingsDraft);
+    setDb((prev) => (prev ? { ...prev, shop_settings: updated } : prev));
+    setSettingsDraft(updated);
+    showToast('Shop settings saved');
+  };
+
+  const filteredArticles = useMemo(() => {
+    if (!db) return [];
+    const q = articleSearch.trim().toLowerCase();
+    return db.articles.filter((a) => {
+      if (articleCatFilter !== 'all' && a.category_id !== articleCatFilter) return false;
+      if (!q) return true;
+      return (
+        a.article_number.toLowerCase().includes(q) ||
+        a.title_en.toLowerCase().includes(q) ||
+        a.title_hi.toLowerCase().includes(q) ||
+        a.fit_or_type.toLowerCase().includes(q)
+      );
+    });
+  }, [db, articleSearch, articleCatFilter]);
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted text-sm">
+        Checking session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-surface border border-border rounded-2xl shadow-soft p-8">
+          <div className="flex justify-center mb-6">
+            <LogoMark href="/" />
+          </div>
+          <div className="text-center mb-6">
+            <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-accent font-semibold mb-1">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Store Admin Access</span>
+            </div>
+            <h1 className="font-editorial text-2xl font-semibold text-primary">
+              BOMBAY NX Admin Panel
+            </h1>
+            <p className="text-xs text-muted mt-1">
+              Mode: <span className="font-semibold text-primary uppercase">{DATA_MODE}</span>
+            </p>
+          </div>
+
+          {authError && (
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">
+                {DATA_MODE === 'supabase' ? 'Admin Email' : 'Username'}
+              </label>
+              <input
+                type={DATA_MODE === 'supabase' ? 'email' : 'text'}
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={DATA_MODE === 'supabase' ? 'admin@bombaynx.com' : 'admin'}
+                className="w-full px-4 py-2.5 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Password</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-4 py-2.5 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-3 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.16em] font-semibold transition-colors"
+            >
+              {authLoading ? 'Signing in...' : 'Sign In to Admin'}
+            </button>
+          </form>
+
+          {DATA_MODE === 'local' && (
+            <div className="mt-5 p-3 rounded-xl bg-[#F5F1EB] border border-border text-[11px] text-muted text-center">
+              Local dev default credentials are configured in <code className="text-primary font-semibold">.env.local</code>{' '}
+              (<code className="text-primary">admin</code> / <code className="text-primary">bombaynx1995</code>).
+            </div>
+          )}
+
+          <div className="mt-5 text-center">
+            <Link href="/" className="text-xs text-accent hover:underline">
+              ← Back to Public Catalog
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const totalCategories = db?.categories.length ?? 0;
+  const activeArticles = db?.articles.filter((a) => a.is_active).length ?? 0;
+  const lowStockArticles = db?.articles.filter((a) => a.quantity > 0 && a.quantity <= 5) ?? [];
+  const outOfStockCount = db?.articles.filter((a) => a.quantity <= 0).length ?? 0;
+
+  const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'articles', label: 'Articles & Stock', icon: Shirt },
+    { id: 'categories', label: 'Categories', icon: FolderKanban },
+    { id: 'gallery', label: 'Gallery', icon: ImageIcon },
+    { id: 'reviews', label: 'Reviews', icon: MessageSquareQuote },
+    { id: 'settings', label: 'Shop Settings', icon: Settings },
+  ];
+
+  const categoryName = (id: string) =>
+    db?.categories.find((c) => c.id === id)?.name_en ?? 'Unknown';
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Admin Top Bar */}
+      <header className="sticky top-0 z-40 bg-surface border-b border-border">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <LogoMark compact href="/" />
+            <div className="hidden sm:block">
+              <p className="text-xs font-semibold text-primary">Admin Inventory Panel</p>
+              <p className="text-[10px] text-muted uppercase tracking-wider">
+                Data Mode: {DATA_MODE}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setEditingArticle('new')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Add Article</span>
+            </button>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-border text-xs font-medium text-primary hover:bg-background"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">View Store</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-border text-xs font-medium text-muted hover:text-rose-600 hover:border-rose-200"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Nav */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-border/70">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                  activeTab === tab.id
+                    ? 'border-accent text-accent'
+                    : 'border-transparent text-muted hover:text-primary'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+        {loading && !db ? (
+          <div className="text-center py-20 text-muted text-sm">Loading store data...</div>
+        ) : (
+          db && (
+            <>
+              {/* OVERVIEW TAB */}
+              {activeTab === 'overview' && (
+                <div className="space-y-8">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-muted uppercase tracking-wider font-medium">Categories</p>
+                      <p className="font-editorial text-3xl font-semibold text-primary mt-2">{totalCategories}</p>
+                    </div>
+                    <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-muted uppercase tracking-wider font-medium">Active Articles</p>
+                      <p className="font-editorial text-3xl font-semibold text-primary mt-2">{activeArticles}</p>
+                    </div>
+                    <div className="bg-surface border border-amber-200 rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-amber-700 uppercase tracking-wider font-medium">Low Stock (≤5)</p>
+                      <p className="font-editorial text-3xl font-semibold text-amber-700 mt-2">{lowStockArticles.length}</p>
+                    </div>
+                    <div className="bg-surface border border-rose-200 rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-rose-700 uppercase tracking-wider font-medium">Out of Stock</p>
+                      <p className="font-editorial text-3xl font-semibold text-rose-700 mt-2">{outOfStockCount}</p>
+                    </div>
+                  </div>
+
+                  {/* Low Stock Alerts with 1-tap + updater */}
+                  <div className="bg-surface border border-border rounded-2xl p-6 shadow-card">
+                    <div className="flex items-center justify-between gap-4 mb-4">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="w-5 h-5 text-amber-600" />
+                        <h2 className="font-editorial text-xl font-semibold text-primary">
+                          Low Stock & Restock Alerts
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('articles')}
+                        className="text-xs font-semibold text-accent hover:underline"
+                      >
+                        Manage All →
+                      </button>
+                    </div>
+
+                    {lowStockArticles.length === 0 && outOfStockCount === 0 ? (
+                      <p className="text-sm text-muted">All articles are comfortably stocked.</p>
+                    ) : (
+                      <div className="divide-y divide-border">
+                        {db.articles
+                          .filter((a) => a.quantity <= 5)
+                          .slice(0, 8)
+                          .map((art) => (
+                            <div
+                              key={art.id}
+                              className="py-3 flex flex-wrap items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <img
+                                  src={art.image_url}
+                                  alt={art.title_en}
+                                  className="w-10 h-12 rounded-lg object-cover border border-border shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-primary truncate">
+                                    <span className="text-accent mr-1.5">#{art.article_number}</span>
+                                    {art.title_en}
+                                  </p>
+                                  <p className="text-xs text-muted">{categoryName(art.category_id)}</p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => adjustStock(art, -1)}
+                                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center hover:bg-background"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span
+                                  className={`min-w-[3.5rem] text-center text-xs font-semibold px-2 py-1 rounded-full ${
+                                    art.quantity === 0
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-amber-50 text-amber-700'
+                                  }`}
+                                >
+                                  {art.quantity} pcs
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustStock(art, 1)}
+                                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center hover:bg-background"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ARTICLES & INVENTORY TAB */}
+              {activeTab === 'articles' && (
+                <div className="space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 flex-1">
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={articleSearch}
+                          onChange={(e) => setArticleSearch(e.target.value)}
+                          placeholder="Search article # or name..."
+                          className="w-full pl-9 pr-3 py-2 rounded-full border border-border bg-surface text-sm"
+                        />
+                      </div>
+                      <select
+                        value={articleCatFilter}
+                        onChange={(e) => setArticleCatFilter(e.target.value)}
+                        className="px-3.5 py-2 rounded-full border border-border bg-surface text-sm"
+                      >
+                        <option value="all">All Categories</option>
+                        {db.categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name_en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingArticle('new')}
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.12em] font-semibold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Add Article</span>
+                    </button>
+                  </div>
+
+                  <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse min-w-[700px]">
+                        <thead>
+                          <tr className="bg-background border-b border-border text-[11px] uppercase tracking-wider text-muted">
+                            <th className="py-3 px-4">Article</th>
+                            <th className="py-3 px-4">Category</th>
+                            <th className="py-3 px-4">Sizes</th>
+                            <th className="py-3 px-4">Quick Stock</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border text-sm">
+                          {filteredArticles.map((art) => (
+                            <tr key={art.id} className="hover:bg-background/60">
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-3">
+                                  <img
+                                    src={art.image_url}
+                                    alt={art.title_en}
+                                    className="w-11 h-14 rounded-lg object-cover border border-border shrink-0"
+                                  />
+                                  <div>
+                                    <span className="inline-block px-2 py-0.5 rounded bg-primary text-white text-[10px] font-semibold tracking-wider mb-1">
+                                      #{art.article_number}
+                                    </span>
+                                    <p className="font-semibold text-primary leading-snug">{art.title_en}</p>
+                                    <p className="text-xs text-muted">{art.fit_or_type}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-muted">{categoryName(art.category_id)}</td>
+                              <td className="py-3 px-4 text-xs text-primary">{art.sizes.join(', ')}</td>
+                              <td className="py-3 px-4">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => adjustStock(art, -1)}
+                                    className="w-8 h-8 rounded-full border border-border flex items-center justify-center hover:bg-surface active:scale-95"
+                                    aria-label="Decrease stock"
+                                  >
+                                    <Minus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <span className="min-w-[2.5rem] text-center font-semibold text-primary">
+                                    {art.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => adjustStock(art, 1)}
+                                    className="w-8 h-8 rounded-full border border-border flex items-center justify-center hover:bg-surface active:scale-95"
+                                    aria-label="Increase stock"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                                    art.quantity <= 0
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : art.quantity <= 5
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                  }`}
+                                >
+                                  {art.quantity <= 0
+                                    ? 'Out of Stock'
+                                    : art.quantity <= 5
+                                    ? 'Low Stock'
+                                    : 'In Stock'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingArticle(art)}
+                                    className="p-2 rounded-lg border border-border hover:border-accent text-primary"
+                                    aria-label="Edit article"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteArticle(art)}
+                                    className="p-2 rounded-lg border border-border hover:border-rose-300 text-rose-600"
+                                    aria-label="Delete article"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* CATEGORIES TAB */}
+              {activeTab === 'categories' && (
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-editorial text-2xl font-semibold text-primary">
+                      Category Manager
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCategory('new')}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.12em] font-semibold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Add Category</span>
+                    </button>
+                  </div>
+
+                  <div className="grid gap-3">
+                    {[...db.categories]
+                      .sort((a, b) => a.sort_order - b.sort_order)
+                      .map((cat, idx, arr) => (
+                        <div
+                          key={cat.id}
+                          className={`bg-surface border border-border rounded-2xl p-4 shadow-card flex flex-wrap items-center justify-between gap-4 ${
+                            cat.is_visible ? '' : 'opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-4 min-w-0">
+                            <img
+                              src={cat.cover_image_url}
+                              alt={cat.name_en}
+                              className="w-16 h-12 rounded-lg object-cover border border-border shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-editorial text-lg font-semibold text-primary">
+                                  {cat.name_en}
+                                </h3>
+                                <span className="text-sm font-devanagari text-muted">
+                                  ({cat.name_hi})
+                                </span>
+                                {cat.is_special_section && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#F5EFE9] text-accent text-[10px] font-semibold uppercase">
+                                    Special Banner
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-muted truncate max-w-md">
+                                /collections/{cat.slug}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveCategory(cat, -1)}
+                              className="p-2 rounded-lg border border-border disabled:opacity-30 hover:bg-background"
+                              title="Move up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === arr.length - 1}
+                              onClick={() => moveCategory(cat, 1)}
+                              className="p-2 rounded-lg border border-border disabled:opacity-30 hover:bg-background"
+                              title="Move down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleCategoryVisibility(cat)}
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-medium ${
+                                cat.is_visible
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-border bg-background text-muted'
+                              }`}
+                            >
+                              {cat.is_visible ? (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" /> Visible
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" /> Hidden
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCategory(cat)}
+                              className="p-2 rounded-lg border border-border hover:border-accent"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(cat)}
+                              className="p-2 rounded-lg border border-border hover:border-rose-300 text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {/* GALLERY TAB */}
+              {activeTab === 'gallery' && (
+                <div className="space-y-8">
+                  <form
+                    onSubmit={handleAddGallery}
+                    className="bg-surface border border-border rounded-2xl p-6 shadow-card space-y-4"
+                  >
+                    <h2 className="font-editorial text-xl font-semibold text-primary">
+                      Add Gallery Photo
+                    </h2>
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="sm:col-span-2 flex gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={galUrl}
+                          onChange={(e) => setGalUrl(e.target.value)}
+                          placeholder="Image URL or upload →"
+                          className="flex-1 px-3.5 py-2 rounded-xl border border-border text-sm"
+                        />
+                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border hover:border-accent text-xs font-semibold cursor-pointer shrink-0">
+                          <Upload className="w-3.5 h-3.5 text-accent" />
+                          <span>{galUploading ? '...' : 'Upload'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setGalUploading(true);
+                              try {
+                                const res = await dataService.uploadMedia(file, 'catalog');
+                                setGalUrl(res.url);
+                                if (res.format === 'webp') {
+                                  showToast(`Converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                }
+                              } finally {
+                                setGalUploading(false);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <select
+                        value={galType}
+                        onChange={(e) => setGalType(e.target.value as GalleryItemType)}
+                        className="px-3.5 py-2 rounded-xl border border-border text-sm bg-surface"
+                      >
+                        <option value="store">Store Interior</option>
+                        <option value="lookbook">Lookbook</option>
+                        <option value="product">Featured Product</option>
+                      </select>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.12em] font-semibold"
+                      >
+                        Add Photo
+                      </button>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-primary mb-1">Caption (English)</label>
+                        <input
+                          type="text"
+                          value={galCapEn}
+                          onChange={(e) => {
+                            setGalCapEn(e.target.value);
+                            if (!e.target.value.trim()) setGalCapHiEdited(false);
+                          }}
+                          placeholder="e.g. Inside our Bade Chowk showroom"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[11px] font-semibold text-primary">Caption (Hindi)</label>
+                          <TranslateButton
+                            loading={galTranslate.translating}
+                            disabled={!galCapEn.trim()}
+                            onClick={() => {
+                              setGalCapHiEdited(false);
+                              galTranslate.translateNow();
+                            }}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={galCapHi}
+                          onChange={(e) => {
+                            setGalCapHiEdited(true);
+                            setGalCapHi(e.target.value);
+                          }}
+                          placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                        />
+                      </div>
+                    </div>
+                  </form>
+
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {db.gallery_items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card flex flex-col"
+                      >
+                        <div className="aspect-[4/5] bg-background overflow-hidden">
+                          <img
+                            src={item.image_url}
+                            alt={item.caption_en}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="p-3 flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[10px] uppercase tracking-wider text-accent font-semibold">
+                              {item.item_type}
+                            </span>
+                            <p className="text-xs text-primary line-clamp-2">{item.caption_en}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await dataService.deleteGalleryItem(item.id);
+                              setDb((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      gallery_items: prev.gallery_items.filter(
+                                        (g) => g.id !== item.id
+                                      ),
+                                    }
+                                  : prev
+                              );
+                              showToast('Removed photo');
+                            }}
+                            className="p-1.5 rounded-lg border border-border text-rose-600 hover:border-rose-300 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* REVIEWS TAB */}
+              {activeTab === 'reviews' && (
+                <div className="space-y-8">
+                  <form
+                    onSubmit={handleAddReview}
+                    className="bg-surface border border-border rounded-2xl p-6 shadow-card space-y-4"
+                  >
+                    <h2 className="font-editorial text-xl font-semibold text-primary">
+                      Add Customer Review
+                    </h2>
+                    <div className="grid sm:grid-cols-3 gap-4">
+                      <input
+                        type="text"
+                        required
+                        value={revName}
+                        onChange={(e) => setRevName(e.target.value)}
+                        placeholder="Customer Name *"
+                        className="px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                      <select
+                        value={revRating}
+                        onChange={(e) => setRevRating(Number(e.target.value))}
+                        className="px-3.5 py-2 rounded-xl border border-border text-sm bg-surface"
+                      >
+                        {[5, 4, 3, 2, 1].map((n) => (
+                          <option key={n} value={n}>
+                            {n} Stars
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={revPhotoUrl}
+                          onChange={(e) => setRevPhotoUrl(e.target.value)}
+                          placeholder="Customer photo (optional)"
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-border text-sm"
+                        />
+                        <label className="px-3 py-2 rounded-xl border border-border hover:border-accent text-xs font-semibold cursor-pointer shrink-0 flex items-center">
+                          {revUploading ? '...' : 'Upload'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setRevUploading(true);
+                              try {
+                                const res = await dataService.uploadMedia(file, 'catalog');
+                                setRevPhotoUrl(res.url);
+                                if (res.format === 'webp') {
+                                  showToast(`Converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                }
+                              } finally {
+                                setRevUploading(false);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-primary mb-1">Review comment (English) *</label>
+                        <textarea
+                          rows={2}
+                          required
+                          value={revCommentEn}
+                          onChange={(e) => {
+                            setRevCommentEn(e.target.value);
+                            if (!e.target.value.trim()) setRevCommentHiEdited(false);
+                          }}
+                          placeholder="Review comment (English) *"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[11px] font-semibold text-primary">Review comment (Hindi)</label>
+                          <TranslateButton
+                            loading={revTranslate.translating}
+                            disabled={!revCommentEn.trim()}
+                            onClick={() => {
+                              setRevCommentHiEdited(false);
+                              revTranslate.translateNow();
+                            }}
+                          />
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={revCommentHi}
+                          onChange={(e) => {
+                            setRevCommentHiEdited(true);
+                            setRevCommentHi(e.target.value);
+                          }}
+                          placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <label className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={revPermission}
+                          onChange={(e) => setRevPermission(e.target.checked)}
+                          className="rounded border-border text-accent"
+                        />
+                        <span>Customer permission granted to display photo</span>
+                      </label>
+                      <button
+                        type="submit"
+                        className="px-6 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.12em] font-semibold"
+                      >
+                        Add Review
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {db.reviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="bg-surface border border-border rounded-2xl p-5 shadow-card flex flex-col gap-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-0.5 text-amber-500">
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <Star
+                                  key={n}
+                                  className={`w-3.5 h-3.5 ${
+                                    n <= rev.rating
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'text-border'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <h3 className="font-semibold text-primary mt-1">{rev.customer_name}</h3>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await dataService.deleteReview(rev.id);
+                              setDb((prev) =>
+                                prev
+                                  ? { ...prev, reviews: prev.reviews.filter((r) => r.id !== rev.id) }
+                                  : prev
+                              );
+                              showToast('Deleted review');
+                            }}
+                            className="p-1.5 rounded-lg border border-border text-rose-600 hover:border-rose-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-sm text-primary/90">{rev.comment_en}</p>
+                        {rev.customer_photo_url && (
+                          <div className="flex items-center gap-3 text-xs">
+                            <img
+                              src={rev.customer_photo_url}
+                              alt={rev.customer_name}
+                              className="w-12 h-12 rounded-lg object-cover border border-border"
+                            />
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-medium ${
+                                rev.permission_granted
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {rev.permission_granted
+                                ? 'Photo permission granted (shown)'
+                                : 'No photo permission (hidden)'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* SHOP SETTINGS TAB */}
+              {activeTab === 'settings' && settingsDraft && (
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="bg-surface border border-border rounded-2xl p-6 sm:p-8 shadow-card space-y-6 max-w-4xl"
+                >
+                  <h2 className="font-editorial text-2xl font-semibold text-primary">
+                    Shop Settings
+                  </h2>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Announcement Bar (EN)
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsDraft.announcement_en}
+                        onChange={(e) => {
+                          setSettingsDraft({ ...settingsDraft, announcement_en: e.target.value });
+                          if (!e.target.value.trim()) setAnnHiEdited(false);
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-primary">
+                          Announcement Bar (HI)
+                        </label>
+                        <TranslateButton
+                          loading={annTranslate.translating}
+                          disabled={!settingsDraft.announcement_en.trim()}
+                          onClick={() => {
+                            setAnnHiEdited(false);
+                            annTranslate.translateNow();
+                          }}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={settingsDraft.announcement_hi}
+                        onChange={(e) => {
+                          setAnnHiEdited(true);
+                          setSettingsDraft({ ...settingsDraft, announcement_hi: e.target.value });
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Store Address (EN)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={settingsDraft.address_en}
+                        onChange={(e) => {
+                          setSettingsDraft({ ...settingsDraft, address_en: e.target.value });
+                          if (!e.target.value.trim()) setAddrHiEdited(false);
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-primary">
+                          Store Address (HI)
+                        </label>
+                        <TranslateButton
+                          loading={addrTranslate.translating}
+                          disabled={!settingsDraft.address_en.trim()}
+                          onClick={() => {
+                            setAddrHiEdited(false);
+                            addrTranslate.translateNow();
+                          }}
+                        />
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={settingsDraft.address_hi}
+                        onChange={(e) => {
+                          setAddrHiEdited(true);
+                          setSettingsDraft({ ...settingsDraft, address_hi: e.target.value });
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Store Hours (EN)
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsDraft.store_hours_en}
+                        onChange={(e) => {
+                          setSettingsDraft({ ...settingsDraft, store_hours_en: e.target.value });
+                          if (!e.target.value.trim()) setHoursHiEdited(false);
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-primary">
+                          Store Hours (HI)
+                        </label>
+                        <TranslateButton
+                          loading={hoursTranslate.translating}
+                          disabled={!settingsDraft.store_hours_en.trim()}
+                          onClick={() => {
+                            setHoursHiEdited(false);
+                            hoursTranslate.translateNow();
+                          }}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={settingsDraft.store_hours_hi}
+                        onChange={(e) => {
+                          setHoursHiEdited(true);
+                          setSettingsDraft({ ...settingsDraft, store_hours_hi: e.target.value });
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Primary Phone
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsDraft.phone_primary}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, phone_primary: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Secondary Phone
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsDraft.phone_secondary}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, phone_secondary: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        WhatsApp Inquiry # (with 91)
+                      </label>
+                      <input
+                        type="text"
+                        value={settingsDraft.whatsapp_number}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, whatsapp_number: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Hero Media — Separate Desktop & Mobile */}
+                  <div className="rounded-2xl border border-border bg-background/60 p-4 sm:p-5 space-y-5">
+                    <div>
+                      <h3 className="text-sm font-semibold text-primary">
+                        Hero Banner Media (Desktop &amp; Mobile)
+                      </h3>
+                      <p className="text-xs text-muted mt-0.5">
+                        All uploaded photos are automatically converted to fast WebP format. Mobile banner is optional — if left blank, the desktop banner is used on phones automatically.
+                      </p>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Desktop Hero URL <span className="font-normal text-muted">(recommended 16:9)</span>
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={settingsDraft.hero_media_url}
+                            onChange={(e) =>
+                              setSettingsDraft({ ...settingsDraft, hero_media_url: e.target.value })
+                            }
+                            className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-border bg-surface text-sm"
+                          />
+                          <label className="px-3 py-2 rounded-xl border border-border bg-surface hover:border-accent text-xs font-semibold cursor-pointer shrink-0 flex items-center">
+                            {heroUploading ? '...' : 'Upload'}
+                            <input
+                              type="file"
+                              accept="image/*,video/mp4,video/webm"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setHeroUploading(true);
+                                try {
+                                  const res = await dataService.uploadMedia(file, 'hero');
+                                  setSettingsDraft({
+                                    ...settingsDraft,
+                                    hero_media_url: res.url,
+                                    hero_media_type: file.type.startsWith('video/')
+                                      ? 'video'
+                                      : 'image',
+                                  });
+                                  if (res.format === 'webp') {
+                                    showToast(`Desktop hero converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                  }
+                                } finally {
+                                  setHeroUploading(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Desktop Hero Type
+                        </label>
+                        <select
+                          value={settingsDraft.hero_media_type}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              hero_media_type: e.target.value as 'image' | 'video',
+                            })
+                          }
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm bg-surface"
+                        >
+                          <option value="image">Image Banner</option>
+                          <option value="video">Looping Muted Video</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4 pt-3 border-t border-border">
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Mobile Hero URL <span className="font-normal text-muted">(optional, 4:5 or 9:16)</span>
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={settingsDraft.hero_mobile_media_url ?? ''}
+                            onChange={(e) =>
+                              setSettingsDraft({
+                                ...settingsDraft,
+                                hero_mobile_media_url: e.target.value,
+                              })
+                            }
+                            placeholder="Leave blank to reuse Desktop hero"
+                            className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-border bg-surface text-sm"
+                          />
+                          <label className="px-3 py-2 rounded-xl border border-border bg-surface hover:border-accent text-xs font-semibold cursor-pointer shrink-0 flex items-center">
+                            {heroMobileUploading ? '...' : 'Upload'}
+                            <input
+                              type="file"
+                              accept="image/*,video/mp4,video/webm"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setHeroMobileUploading(true);
+                                try {
+                                  const res = await dataService.uploadMedia(file, 'hero');
+                                  setSettingsDraft({
+                                    ...settingsDraft,
+                                    hero_mobile_media_url: res.url,
+                                    hero_mobile_media_type: file.type.startsWith('video/')
+                                      ? 'video'
+                                      : 'image',
+                                  });
+                                  if (res.format === 'webp') {
+                                    showToast(`Mobile hero converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                  }
+                                } finally {
+                                  setHeroMobileUploading(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Mobile Hero Type
+                        </label>
+                        <select
+                          value={settingsDraft.hero_mobile_media_type ?? 'image'}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              hero_mobile_media_type: e.target.value as 'image' | 'video',
+                            })
+                          }
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm bg-surface"
+                        >
+                          <option value="image">Image Banner</option>
+                          <option value="video">Looping Muted Video</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Instagram URL
+                      </label>
+                      <input
+                        type="url"
+                        value={settingsDraft.instagram_url}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, instagram_url: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        WhatsApp Community Link
+                      </label>
+                      <input
+                        type="url"
+                        value={settingsDraft.whatsapp_community_url}
+                        onChange={(e) =>
+                          setSettingsDraft({
+                            ...settingsDraft,
+                            whatsapp_community_url: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Google Maps Directions URL
+                      </label>
+                      <input
+                        type="url"
+                        value={settingsDraft.maps_url}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, maps_url: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Google Review Link
+                      </label>
+                      <input
+                        type="url"
+                        value={settingsDraft.google_review_url}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, google_review_url: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      className="px-7 py-3 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.14em] font-semibold"
+                    >
+                      Save Store Settings
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
+          )
+        )}
+      </main>
+
+      {/* Modals */}
+      {editingArticle !== null && db && (
+        <ArticleModal
+          article={editingArticle === 'new' ? null : editingArticle}
+          categories={db.categories}
+          onClose={() => setEditingArticle(null)}
+          onSave={handleSaveArticle}
+        />
+      )}
+
+      {editingCategory !== null && db && (
+        <CategoryModal
+          category={editingCategory === 'new' ? null : editingCategory}
+          nextSortOrder={db.categories.length + 1}
+          onClose={() => setEditingCategory(null)}
+          onSave={handleSaveCategory}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-[110] inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-primary text-white text-xs font-medium shadow-soft">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,560 @@
+'use client';
+
+import React, { useState } from 'react';
+import { X, Upload, Loader2 } from 'lucide-react';
+import type { Article, Category } from '@/lib/types';
+import { dataService } from '@/lib/data-service';
+import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
+
+interface ArticleModalProps {
+  article?: Article | null;
+  categories: Category[];
+  onClose: () => void;
+  onSave: (payload: Omit<Article, 'id'>, existingId?: string) => Promise<void>;
+}
+
+export function ArticleModal({ article, categories, onClose, onSave }: ArticleModalProps) {
+  const [articleNumber, setArticleNumber] = useState(article?.article_number ?? '');
+  const [categoryId, setCategoryId] = useState(article?.category_id ?? categories[0]?.id ?? '');
+  const [titleEn, setTitleEn] = useState(article?.title_en ?? '');
+  const [titleHi, setTitleHi] = useState(article?.title_hi ?? '');
+  const [titleHiEdited, setTitleHiEdited] = useState(Boolean(article?.title_hi));
+  const [fitOrType, setFitOrType] = useState(article?.fit_or_type ?? '');
+  const [sizesStr, setSizesStr] = useState(article?.sizes?.join(', ') ?? 'M, L, XL');
+  const [quantity, setQuantity] = useState(article?.quantity ?? 10);
+  const [imageUrl, setImageUrl] = useState(article?.image_url ?? '/images/cat-formal-casual.webp');
+  const [uploadNote, setUploadNote] = useState('');
+  const [isNewArrival, setIsNewArrival] = useState(article?.is_new_arrival ?? false);
+  const [isActive, setIsActive] = useState(article?.is_active ?? true);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const { translating: titleTranslating, translateNow: translateTitle } = useAutoTranslate({
+    sourceText: titleEn,
+    hindiValue: titleHi,
+    setHindiValue: setTitleHi,
+    manuallyEdited: titleHiEdited,
+  });
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    setUploadNote('');
+    try {
+      const res = await dataService.uploadMedia(file, 'catalog');
+      setImageUrl(res.url);
+      if (res.format === 'webp') {
+        setUploadNote(`Converted to WebP • ${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!articleNumber.trim() || !titleEn.trim() || !categoryId) {
+      setError('Article number, category, and English title are required.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(
+        {
+          article_number: articleNumber.trim().toUpperCase(),
+          category_id: categoryId,
+          title_en: titleEn.trim(),
+          title_hi: titleHi.trim() || titleEn.trim(),
+          fit_or_type: fitOrType.trim(),
+          sizes: sizesStr
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          quantity: Math.max(0, Number(quantity) || 0),
+          image_url: imageUrl.trim() || '/images/cat-formal-casual.webp',
+          is_new_arrival: isNewArrival,
+          is_active: isActive,
+        },
+        article?.id
+      );
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save article');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-surface border border-border rounded-2xl shadow-soft w-full max-w-xl my-8 overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+          <h3 className="font-editorial text-xl font-semibold text-primary">
+            {article ? `Edit Article #${article.article_number}` : 'Add New Article'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">
+                Article Number *
+              </label>
+              <input
+                type="text"
+                required
+                value={articleNumber}
+                onChange={(e) => setArticleNumber(e.target.value)}
+                placeholder="e.g. DN-405"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Category *</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-accent/30"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name_en}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Title (English) *</label>
+              <input
+                type="text"
+                required
+                value={titleEn}
+                onChange={(e) => setTitleEn(e.target.value)}
+                placeholder="e.g. Baggy Indigo Denim"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-primary">Title (Hindi)</label>
+                <TranslateButton
+                  loading={titleTranslating}
+                  disabled={!titleEn.trim()}
+                  onClick={() => {
+                    setTitleHiEdited(false);
+                    translateTitle();
+                  }}
+                />
+              </div>
+              <input
+                type="text"
+                value={titleHi}
+                onChange={(e) => {
+                  setTitleHiEdited(true);
+                  setTitleHi(e.target.value);
+                }}
+                placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Fit / Sub-type</label>
+              <input
+                type="text"
+                value={fitOrType}
+                onChange={(e) => setFitOrType(e.target.value)}
+                placeholder="e.g. Boxy Fit"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Sizes (comma)</label>
+              <input
+                type="text"
+                value={sizesStr}
+                onChange={(e) => setSizesStr(e.target.value)}
+                placeholder="M, L, XL"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Stock Qty</label>
+              <input
+                type="number"
+                min={0}
+                value={quantity}
+                onChange={(e) => setQuantity(Number(e.target.value))}
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1">
+              Product Image <span className="font-normal text-muted">(auto-converts to WebP)</span>
+            </label>
+            <div className="flex items-center gap-3">
+              <img
+                src={imageUrl || '/images/cat-formal-casual.webp'}
+                alt="Preview"
+                className="w-16 h-20 rounded-lg object-cover object-top border border-border bg-background shrink-0"
+              />
+              <div className="flex-1 space-y-2">
+                <input
+                  type="text"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="/images/... or https://..."
+                  className="w-full px-3 py-1.5 rounded-lg border border-border text-xs focus:outline-none focus:ring-2 focus:ring-accent/30"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:border-accent text-xs font-medium text-primary cursor-pointer">
+                    {uploading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5 text-accent" />
+                    )}
+                    <span>{uploading ? 'Converting to WebP...' : 'Upload Photo'}</span>
+                    <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
+                  </label>
+                  {uploadNote && (
+                    <span className="text-[11px] text-emerald-700 font-medium">{uploadNote}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6 pt-1">
+            <label className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isNewArrival}
+                onChange={(e) => setIsNewArrival(e.target.checked)}
+                className="rounded border-border text-accent focus:ring-accent"
+              />
+              <span>Mark as New Arrival</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="rounded border-border text-accent focus:ring-accent"
+              />
+              <span>Visible in Catalog</span>
+            </label>
+          </div>
+
+          <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full border border-border text-xs font-semibold text-muted hover:text-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="px-6 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.12em] font-semibold"
+            >
+              {saving ? 'Saving...' : 'Save Article'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface CategoryModalProps {
+  category?: Category | null;
+  nextSortOrder: number;
+  onClose: () => void;
+  onSave: (payload: Omit<Category, 'id'>, existingId?: string) => Promise<void>;
+}
+
+export function CategoryModal({ category, nextSortOrder, onClose, onSave }: CategoryModalProps) {
+  const [nameEn, setNameEn] = useState(category?.name_en ?? '');
+  const [nameHi, setNameHi] = useState(category?.name_hi ?? '');
+  const [nameHiEdited, setNameHiEdited] = useState(Boolean(category?.name_hi));
+  const [slug, setSlug] = useState(category?.slug ?? '');
+  const [descEn, setDescEn] = useState(category?.description_en ?? '');
+  const [descHi, setDescHi] = useState(category?.description_hi ?? '');
+  const [descHiEdited, setDescHiEdited] = useState(Boolean(category?.description_hi));
+  const [coverUrl, setCoverUrl] = useState(category?.cover_image_url ?? '/images/cat-formal-casual.webp');
+  const [uploadNote, setUploadNote] = useState('');
+  const [isVisible, setIsVisible] = useState(category?.is_visible ?? true);
+  const [isSpecial, setIsSpecial] = useState(category?.is_special_section ?? false);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const { translating: nameTranslating, translateNow: translateName } = useAutoTranslate({
+    sourceText: nameEn,
+    hindiValue: nameHi,
+    setHindiValue: setNameHi,
+    manuallyEdited: nameHiEdited,
+  });
+
+  const { translating: descTranslating, translateNow: translateDesc } = useAutoTranslate({
+    sourceText: descEn,
+    hindiValue: descHi,
+    setHindiValue: setDescHi,
+    manuallyEdited: descHiEdited,
+  });
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadNote('');
+    try {
+      const res = await dataService.uploadMedia(file, 'catalog');
+      setCoverUrl(res.url);
+      if (res.format === 'webp') {
+        setUploadNote(`WebP • ${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const finalSlug = (slug || nameEn).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!nameEn.trim() || !finalSlug) {
+      setError('Category name is required.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(
+        {
+          slug: finalSlug,
+          name_en: nameEn.trim(),
+          name_hi: nameHi.trim() || nameEn.trim(),
+          description_en: descEn.trim(),
+          description_hi: descHi.trim(),
+          cover_image_url: coverUrl.trim() || '/images/cat-formal-casual.webp',
+          is_visible: isVisible,
+          is_special_section: isSpecial,
+          sort_order: category?.sort_order ?? nextSortOrder,
+        },
+        category?.id
+      );
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save category');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-surface border border-border rounded-2xl shadow-soft w-full max-w-lg my-8 overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+          <h3 className="font-editorial text-xl font-semibold text-primary">
+            {category ? `Edit ${category.name_en}` : 'Add New Category'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Name (English) *</label>
+              <input
+                type="text"
+                required
+                value={nameEn}
+                onChange={(e) => {
+                  setNameEn(e.target.value);
+                  if (!category) {
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+                  }
+                }}
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-primary">Name (Hindi)</label>
+                <TranslateButton
+                  loading={nameTranslating}
+                  disabled={!nameEn.trim()}
+                  onClick={() => {
+                    setNameHiEdited(false);
+                    translateName();
+                  }}
+                />
+              </div>
+              <input
+                type="text"
+                value={nameHi}
+                onChange={(e) => {
+                  setNameHiEdited(true);
+                  setNameHi(e.target.value);
+                }}
+                placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1">URL Slug</label>
+            <input
+              type="text"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="casual-wear"
+              className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1">Description (English)</label>
+            <textarea
+              rows={2}
+              value={descEn}
+              onChange={(e) => setDescEn(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-primary">Description (Hindi)</label>
+              <TranslateButton
+                loading={descTranslating}
+                disabled={!descEn.trim()}
+                onClick={() => {
+                  setDescHiEdited(false);
+                  translateDesc();
+                }}
+              />
+            </div>
+            <textarea
+              rows={2}
+              value={descHi}
+              onChange={(e) => {
+                setDescHiEdited(true);
+                setDescHi(e.target.value);
+              }}
+              placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+              className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1">
+              Cover Image <span className="font-normal text-muted">(auto-converts to WebP)</span>
+            </label>
+            <div className="flex items-center gap-3">
+              <img
+                src={coverUrl}
+                alt="Cover preview"
+                className="w-16 h-12 rounded-lg object-cover object-top border border-border shrink-0"
+              />
+              <input
+                type="text"
+                value={coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                className="flex-1 px-3 py-1.5 rounded-lg border border-border text-xs"
+              />
+              <label className="px-3 py-1.5 rounded-lg border border-border hover:border-accent text-xs font-medium cursor-pointer shrink-0">
+                {uploading ? '...' : 'Upload'}
+                <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
+              </label>
+            </div>
+            {uploadNote && (
+              <p className="text-[11px] text-emerald-700 font-medium mt-1">{uploadNote}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-6">
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isVisible}
+                onChange={(e) => setIsVisible(e.target.checked)}
+                className="rounded border-border text-accent"
+              />
+              <span>Visible on Storefront</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isSpecial}
+                onChange={(e) => setIsSpecial(e.target.checked)}
+                className="rounded border-border text-accent"
+              />
+              <span>Special Banner (e.g. Ramraj)</span>
+            </label>
+          </div>
+
+          <div className="pt-4 border-t border-border flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full border border-border text-xs font-semibold text-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="px-6 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.12em] font-semibold"
+            >
+              {saving ? 'Saving...' : 'Save Category'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

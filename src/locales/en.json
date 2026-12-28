@@ -1,0 +1,148 @@
+{
+  "brand": {
+    "name": "BOMBAY NX",
+    "tagline": "Exclusive Men's Wear Collection",
+    "since": "Since 1995",
+    "legacy": "Formerly Bombay Emporium"
+  },
+  "languageGate": {
+    "welcome": "Welcome to",
+    "selectPrompt": "Select your preferred language to explore the collection",
+    "selectPromptHi": "कलेक्शन देखने के लिए अपनी भाषा चुनें",
+    "english": "English",
+    "hindi": "हिंदी",
+    "note": "You can switch languages anytime from the top bar."
+  },
+  "nav": {
+    "home": "Home",
+    "about": "About Us",
+    "collections": "Collections",
+    "ramraj": "Ramraj Clothing",
+    "gallery": "Gallery",
+    "contact": "Contact Us",
+    "viewCatalog": "View Catalog",
+    "admin": "Admin"
+  },
+  "hero": {
+    "eyebrow": "WARDHA'S BEST MEN'S WEAR STORE • SINCE 1995",
+    "heading": "EXCLUSIVE MEN'S COLLECTION",
+    "subheading": "Discover the latest in men's fashion at BOMBAY NX.",
+    "exploreCta": "EXPLORE COLLECTION",
+    "visitCta": "VISIT OUR STORE",
+    "locationHint": "Bade Chowk, Main Road, Wardha",
+    "heritageBadge": "32+ Years Legacy"
+  },
+  "pillars": {
+    "eyebrow": "WHY BOMBAY NX?",
+    "title": "Tailored Trust for Over Three Decades",
+    "items": [
+      {
+        "title": "32+ Years Legacy",
+        "description": "Trusted across Wardha since 1995, formerly known as Bombay Emporium."
+      },
+      {
+        "title": "Curated Collections",
+        "description": "Styles for every occasion — from everyday basics to premium festive wear."
+      },
+      {
+        "title": "Personal Assistance",
+        "description": "Honest guidance to help you find the right fit, fabric, and look."
+      },
+      {
+        "title": "Convenient Location",
+        "description": "Right at Bade Chowk, Main Road, Wardha — easy to visit anytime."
+      }
+    ]
+  },
+  "collections": {
+    "eyebrow": "DIGITAL CATALOG",
+    "title": "Section-Wise Collections",
+    "subtitle": "Browse our curated men's wear sections with live article numbers and store availability. Visit us or inquire directly on WhatsApp.",
+    "allCategories": "All Collections",
+    "viewSection": "Explore Section",
+    "articlesLabel": "Articles",
+    "inStockLabel": "In Stock",
+    "lowStockLabel": "Low Stock",
+    "outOfStockLabel": "Out of Stock",
+    "pcs": "pcs",
+    "sizesLabel": "Sizes",
+    "askWhatsapp": "Ask on WhatsApp",
+    "backToAll": "Back to All Collections",
+    "searchPlaceholder": "Search by article # or name...",
+    "filterAll": "All",
+    "filterInStock": "In Stock Only",
+    "filterNew": "New Arrivals",
+    "emptyState": "No matching articles found in this view.",
+    "catalogNote": "In-store catalog only • Visit Bade Chowk, Wardha to try & purchase.",
+    "newBadge": "New"
+  },
+  "ramraj": {
+    "eyebrow": "AUTHORISED SHOWCASE",
+    "title": "Discover Ramraj Clothing",
+    "subtitle": "Timeless South Indian craftsmanship and everyday cotton comfort — Shirts, Polos, Readymade & Regular Dhotis, and Vests available at BOMBAY NX.",
+    "exploreCta": "View All Ramraj Articles",
+    "highlights": ["Cotton Shirts", "Classic Polos", "Readymade & Regular Dhotis", "Comfort Vests"]
+  },
+  "about": {
+    "eyebrow": "OUR HERITAGE",
+    "title": "32 Years of Dressing Wardha's Gentlemen",
+    "body1": "BOMBAY NX is the second brand of a proud 32-year legacy in retail men's wear clothing — previously known and loved across Wardha as Bombay Emporium.",
+    "body2": "From essential everyday basics to refined premium silhouettes, we cater to men and boys aged 14+ across casual, formal, denim, streetwear, ethnic, loungewear, and Ramraj essentials.",
+    "stat1Value": "1995",
+    "stat1Label": "Established in Wardha",
+    "stat2Value": "32+",
+    "stat2Label": "Years of Retail Legacy",
+    "stat3Value": "14+",
+    "stat3Label": "Age Group Served",
+    "stat4Value": "7+",
+    "stat4Label": "Curated Sections"
+  },
+  "gallery": {
+    "eyebrow": "INSIDE THE STORE",
+    "title": "Store & Lookbook Gallery",
+    "subtitle": "A glimpse into our Bade Chowk showroom, seasonal racks, and curated menswear looks.",
+    "viewAll": "Open Full Gallery",
+    "filterAll": "All Photos",
+    "filterStore": "Store Interior",
+    "filterLookbook": "Lookbook",
+    "filterProduct": "Featured Pieces"
+  },
+  "reviews": {
+    "eyebrow": "CUSTOMER VOICES",
+    "title": "Google Reviews & Customer Stories",
+    "subtitle": "Real feedback from families and regulars across Wardha.",
+    "ratingOutOf": "out of 5",
+    "basedOn": "Verified Google & in-store reviews",
+    "writeReview": "Write a Review on Google",
+    "customerPhotoBadge": "Customer Photo (Shared with Permission)",
+    "feedbackBoxTitle": "Share Your Experience",
+    "feedbackBoxSub": "Loved your fit or our service? Leave us a rating on Google and help fellow shoppers in Wardha."
+  },
+  "contact": {
+    "eyebrow": "VISIT & CONNECT",
+    "title": "Contact Us & Find the Store",
+    "subtitle": "Walk into our showroom at Bade Chowk, Main Road, or connect instantly via call, Instagram, or our WhatsApp Community.",
+    "addressTitle": "Store Address",
+    "phoneTitle": "Call Us",
+    "hoursTitle": "Store Hours",
+    "directionsCta": "Get Google Maps Directions",
+    "instagramTitle": "Follow on Instagram",
+    "instagramSub": "Daily new drops, styling reels & festive edits.",
+    "instagramCta": "Open Instagram",
+    "whatsappTitle": "WhatsApp Community",
+    "whatsappSub": "Get early alerts on fresh arrivals & store updates.",
+    "whatsappCta": "Join Community",
+    "scanQr": "Scan QR to connect"
+  },
+  "footer": {
+    "note": "Exclusive Men's Wear Collection in Wardha since 1995. Digital catalog for browsing only — no online checkout.",
+    "quickLinks": "Quick Links",
+    "collectionsTitle": "Collections",
+    "visitTitle": "Visit Us",
+    "rights": "All rights reserved."
+  },
+  "admin": {
+    "title": "BOMBAY NX Admin Panel",
+    "subtitle": "Manage categories, articles, live stock counts, gallery, reviews, and store details."
+  }
+}
