@@ -40,8 +40,9 @@ export async function POST(req: NextRequest) {
 
   const inputBuffer = Buffer.from(await file.arrayBuffer());
   const baseName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+  const isImageByExt = /\.(jpe?g|png|webp|avif|gif)$/i.test(file.name || '');
 
-  if (IMAGE_MIME_TYPES.has(file.type)) {
+  if (IMAGE_MIME_TYPES.has(file.type) || (!file.type && isImageByExt)) {
     let webpBuffer: Buffer;
     try {
       const maxWidth = purpose === 'hero' ? 1800 : 1200;

@@ -978,17 +978,21 @@ export function AdminClient() {
                             accept="image/*"
                             className="hidden"
                             onChange={async (e) => {
-                              const file = e.target.files?.[0];
+                              const input = e.target;
+                              const file = input.files?.[0];
                               if (!file) return;
                               setGalUploading(true);
                               try {
                                 const res = await dataService.uploadMedia(file, 'catalog');
                                 setGalUrl(res.url);
                                 if (res.format === 'webp') {
-                                  showToast(`Converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                  showToast(`Uploaded WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
                                 }
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Upload failed');
                               } finally {
                                 setGalUploading(false);
+                                input.value = '';
                               }
                             }}
                           />
@@ -1142,17 +1146,21 @@ export function AdminClient() {
                             accept="image/*"
                             className="hidden"
                             onChange={async (e) => {
-                              const file = e.target.files?.[0];
+                              const input = e.target;
+                              const file = input.files?.[0];
                               if (!file) return;
                               setRevUploading(true);
                               try {
                                 const res = await dataService.uploadMedia(file, 'catalog');
                                 setRevPhotoUrl(res.url);
                                 if (res.format === 'webp') {
-                                  showToast(`Converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                  showToast(`Uploaded WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
                                 }
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Upload failed');
                               } finally {
                                 setRevUploading(false);
+                                input.value = '';
                               }
                             }}
                           />
@@ -1490,7 +1498,8 @@ export function AdminClient() {
                               accept="image/*,video/mp4,video/webm"
                               className="hidden"
                               onChange={async (e) => {
-                                const file = e.target.files?.[0];
+                                const input = e.target;
+                                const file = input.files?.[0];
                                 if (!file) return;
                                 setHeroUploading(true);
                                 try {
@@ -1503,10 +1512,13 @@ export function AdminClient() {
                                       : 'image',
                                   });
                                   if (res.format === 'webp') {
-                                    showToast(`Desktop hero converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                    showToast(`Desktop hero uploaded WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
                                   }
+                                } catch (err) {
+                                  showToast(err instanceof Error ? err.message : 'Upload failed');
                                 } finally {
                                   setHeroUploading(false);
+                                  input.value = '';
                                 }
                               }}
                             />
@@ -1558,7 +1570,8 @@ export function AdminClient() {
                               accept="image/*,video/mp4,video/webm"
                               className="hidden"
                               onChange={async (e) => {
-                                const file = e.target.files?.[0];
+                                const input = e.target;
+                                const file = input.files?.[0];
                                 if (!file) return;
                                 setHeroMobileUploading(true);
                                 try {
@@ -1571,10 +1584,13 @@ export function AdminClient() {
                                       : 'image',
                                   });
                                   if (res.format === 'webp') {
-                                    showToast(`Mobile hero converted to WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
+                                    showToast(`Mobile hero uploaded WebP (${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)})`);
                                   }
+                                } catch (err) {
+                                  showToast(err instanceof Error ? err.message : 'Upload failed');
                                 } finally {
                                   setHeroMobileUploading(false);
+                                  input.value = '';
                                 }
                               }}
                             />

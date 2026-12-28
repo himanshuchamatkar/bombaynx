@@ -1,3 +1,4 @@
+import { compressImageInBrowser } from './compress-image';
 import type {
   Article,
   Category,
@@ -92,8 +93,17 @@ export const dataService = {
     originalBytes: number;
     savedBytes: number;
   }> {
+    const { file: uploadFile, originalBytes } = await compressImageInBrowser(file, purpose);
+
+    // Friendly guard against Vercel's 4.5 MB serverless request body cap (for huge videos)
+    if (uploadFile.size > 4.2 * 1024 * 1024) {
+      throw new Error(
+        'File is over 4 MB after compression. Please compress the video under 4 MB or paste a direct video URL.'
+      );
+    }
+
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', uploadFile);
     formData.append('purpose', purpose);
     const token = getStoredToken();
     const res = await fetch('/api/upload', {
@@ -102,16 +112,20 @@ export const dataService = {
       body: formData,
     });
     if (!res.ok) {
+      if (res.status === 413) {
+        throw new Error('File is too large for server upload (max 4 MB).');
+      }
       const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || 'Upload failed');
+      throw new Error(body.error || `Upload failed (${res.status})`);
     }
-    return (await res.json()) as {
+    const data = (await res.json()) as {
       url: string;
       format: string;
       storage?: string;
       originalBytes: number;
       savedBytes: number;
     };
+    return { ...data, originalBytes };
   },
 
   // English -> Hindi auto-translation helper

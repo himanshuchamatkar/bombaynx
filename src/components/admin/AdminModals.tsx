@@ -39,7 +39,8 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
   });
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setUploading(true);
     setError('');
@@ -48,12 +49,13 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
       const res = await dataService.uploadMedia(file, 'catalog');
       setImageUrl(res.url);
       if (res.format === 'webp') {
-        setUploadNote(`Converted to WebP • ${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)}`);
+        setUploadNote(`Uploaded WebP • ${formatBytes(res.originalBytes)} → ${formatBytes(res.savedBytes)}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploading(false);
+      input.value = '';
     }
   };
 
@@ -370,10 +372,12 @@ export function CategoryModal({ category, nextSortOrder, onClose, onSave }: Cate
   });
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setUploading(true);
     setUploadNote('');
+    setError('');
     try {
       const res = await dataService.uploadMedia(file, 'catalog');
       setCoverUrl(res.url);
@@ -384,6 +388,7 @@ export function CategoryModal({ category, nextSortOrder, onClose, onSave }: Cate
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploading(false);
+      input.value = '';
     }
   };
 
