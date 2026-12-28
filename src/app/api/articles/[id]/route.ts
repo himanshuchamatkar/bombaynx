@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isRequestAuthorized } from '@/lib/admin-auth';
+import { deleteCloudinaryUrlIfUnused } from '@/lib/cloudinary';
 import { readLocalDb, writeLocalDb } from '@/lib/local-store';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase';
 import type { Article } from '@/lib/types';
@@ -15,6 +16,9 @@ export async function PATCH(
   const body = (await req.json()) as Partial<Article>;
 
   if (isSupabaseConfigured()) {
+    const prevRows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`);
+    const oldImageUrl = prevRows?.[0]?.image_url;
+
     const { id: _ignore, created_at: _ignoreCreated, ...rest } = body;
     void _ignore;
     void _ignoreCreated;
@@ -33,6 +37,9 @@ export async function PATCH(
       if (!rows || rows.length === 0) {
         return NextResponse.json({ error: 'Article not found' }, { status: 404 });
       }
+      if (oldImageUrl && body.image_url && oldImageUrl !== body.image_url) {
+        await deleteCloudinaryUrlIfUnused(oldImageUrl);
+      }
       return NextResponse.json(rows[0]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to update article';
@@ -48,6 +55,7 @@ export async function PATCH(
   if (idx === -1) {
     return NextResponse.json({ error: 'Article not found' }, { status: 404 });
   }
+  const oldImageUrl = db.articles[idx].image_url;
   const nextNum = body.article_number
     ? body.article_number.trim().toUpperCase()
     : db.articles[idx].article_number;
@@ -67,6 +75,9 @@ export async function PATCH(
   };
   db.articles[idx] = updated;
   writeLocalDb(db);
+  if (oldImageUrl && body.image_url && oldImageUrl !== body.image_url) {
+    await deleteCloudinaryUrlIfUnused(oldImageUrl);
+  }
   return NextResponse.json(updated);
 }
 
@@ -80,12 +91,17 @@ export async function DELETE(
   const { id } = await context.params;
 
   if (isSupabaseConfigured()) {
+    const prevRows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`);
+    const oldImageUrl = prevRows?.[0]?.image_url;
     await supabaseAdmin<void>(`articles?id=eq.${id}`, { method: 'DELETE' });
+    await deleteCloudinaryUrlIfUnused(oldImageUrl);
     return new NextResponse(null, { status: 204 });
   }
 
   const db = readLocalDb();
+  const oldImageUrl = db.articles.find((a) => a.id === id)?.image_url;
   db.articles = db.articles.filter((a) => a.id !== id);
   writeLocalDb(db);
+  await deleteCloudinaryUrlIfUnused(oldImageUrl);
   return new NextResponse(null, { status: 204 });
 }

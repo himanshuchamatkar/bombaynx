@@ -4,6 +4,7 @@ import path from 'path';
 import crypto from 'crypto';
 import sharp from 'sharp';
 import { isRequestAuthorized } from '@/lib/admin-auth';
+import { isCloudinaryConfigured, uploadToCloudinary } from '@/lib/cloudinary';
 
 const IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -19,53 +20,7 @@ const VIDEO_EXTENSIONS: Record<string, string> = {
   'video/webm': '.webm',
 };
 
-const MAX_BYTES = 20 * 1024 * 1024; // 20MB input (compressed down to WebP for images)
-
-function isCloudinaryConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
-  );
-}
-
-async function uploadToCloudinary(
-  buffer: Buffer,
-  filename: string,
-  mimeType: string,
-  resourceType: 'image' | 'video'
-): Promise<{ secure_url: string; public_id: string }> {
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
-  const apiKey = process.env.CLOUDINARY_API_KEY!;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET!;
-  const timestamp = Math.floor(Date.now() / 1000);
-  const folder = 'bombay-nx';
-
-  // Cloudinary signature: sorted params joined with '&' + api_secret, SHA-1 hex
-  const toSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-  const signature = crypto.createHash('sha1').update(toSign).digest('hex');
-
-  const form = new FormData();
-  form.append('file', new Blob([new Uint8Array(buffer)], { type: mimeType }), filename);
-  form.append('api_key', apiKey);
-  form.append('timestamp', String(timestamp));
-  form.append('folder', folder);
-  form.append('signature', signature);
-
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
-    { method: 'POST', body: form }
-  );
-  const data = (await res.json()) as {
-    secure_url?: string;
-    public_id?: string;
-    error?: { message?: string };
-  };
-  if (!res.ok || !data.secure_url) {
-    throw new Error(data.error?.message || `Cloudinary upload failed (${res.status})`);
-  }
-  return { secure_url: data.secure_url, public_id: data.public_id || '' };
-}
+const MAX_BYTES = 20 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   if (!isRequestAuthorized(req)) {
@@ -86,18 +41,13 @@ export async function POST(req: NextRequest) {
   const inputBuffer = Buffer.from(await file.arrayBuffer());
   const baseName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
 
-  // Convert all uploaded images to compressed WebP while preserving aspect ratio & orientation
   if (IMAGE_MIME_TYPES.has(file.type)) {
     let webpBuffer: Buffer;
     try {
       const maxWidth = purpose === 'hero' ? 1800 : 1200;
       webpBuffer = await sharp(inputBuffer, { animated: false })
         .rotate()
-        .resize({
-          width: maxWidth,
-          withoutEnlargement: true,
-          fit: 'inside',
-        })
+        .resize({ width: maxWidth, withoutEnlargement: true, fit: 'inside' })
         .webp({ quality: purpose === 'hero' ? 84 : 82, effort: 4 })
         .toBuffer();
     } catch (err) {
@@ -149,7 +99,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Pass videos through (MP4 / WebM)
   const videoExt = VIDEO_EXTENSIONS[file.type];
   if (videoExt) {
     const filename = `${baseName}${videoExt}`;
