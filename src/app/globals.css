@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  --font-devanagari: "Noto Sans Devanagari", system-ui, sans-serif;
   --color-background: #fafafa;
   --color-surface: #ffffff;
   --color-text-primary: #1f2937;
