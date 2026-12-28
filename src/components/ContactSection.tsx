@@ -129,7 +129,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                   {t.contact.instagramTitle}
                 </h3>
                 <p className="text-sm font-semibold text-accent mt-0.5">
-                  {settings.instagram_handle || '@bombaynx'}
+                  {settings.instagram_handle || '@bombay.nx'}
                 </p>
                 <p className="text-xs text-muted mt-1.5 leading-relaxed">
                   {t.contact.instagramSub}
@@ -147,7 +147,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
 
               <div className="shrink-0 flex flex-col items-center gap-1.5 bg-background border border-border rounded-xl p-2.5">
                 <QRCodeSVG
-                  value={settings.instagram_url || 'https://www.instagram.com/bombaynx/'}
+                  value={settings.instagram_url || 'https://www.instagram.com/bombay.nx?avpt=MXNhamdkMWV4b3ppdA=='}
                   size={92}
                   fgColor="#1F2937"
                   bgColor="#FAFAFA"
@@ -183,7 +183,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                 <QRCodeSVG
                   value={
                     settings.whatsapp_community_url ||
-                    `https://wa.me/91${settings.phone_primary}`
+                    'https://chat.whatsapp.com/Ko7J6j72JvDDjO3aqfoUjF'
                   }
                   size={92}
                   fgColor="#1F2937"

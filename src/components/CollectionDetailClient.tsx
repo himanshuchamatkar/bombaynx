@@ -2,9 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, Search, Tag } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Article, Category, ShopSettings } from '@/lib/types';
+import {
+  articleMatchesSubcategory,
+  getCategorySubcategories,
+} from '@/lib/subcategories';
 import { ArticleCard } from './ArticleCard';
 
 interface CollectionDetailClientProps {
@@ -20,19 +24,34 @@ export function CollectionDetailClient({
   articles,
   settings,
 }: CollectionDetailClientProps) {
-  const { t, pickLocalized } = useLanguage();
+  const { t, locale, pickLocalized } = useLanguage();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'in_stock' | 'new'>('all');
+  const [selectedSub, setSelectedSub] = useState<string>('all');
 
   const isNewArrivals = category.slug === 'new-arrivals';
 
+  const categoryArticles = useMemo(
+    () =>
+      articles.filter((a) => {
+        if (!a.is_active) return false;
+        if (isNewArrivals) {
+          return a.is_new_arrival || a.category_id === category.id;
+        }
+        return a.category_id === category.id;
+      }),
+    [articles, category.id, isNewArrivals]
+  );
+
+  const subcategories = useMemo(
+    () => getCategorySubcategories(category, categoryArticles),
+    [category, categoryArticles]
+  );
+
   const scopedArticles = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return articles.filter((a) => {
-      if (!a.is_active) return false;
-      if (isNewArrivals) {
-        if (!a.is_new_arrival && a.category_id !== category.id) return false;
-      } else if (a.category_id !== category.id) {
+    return categoryArticles.filter((a) => {
+      if (selectedSub !== 'all' && !articleMatchesSubcategory(a, selectedSub)) {
         return false;
       }
       if (filter === 'in_stock' && a.quantity <= 0) return false;
@@ -45,7 +64,7 @@ export function CollectionDetailClient({
         a.fit_or_type.toLowerCase().includes(q)
       );
     });
-  }, [articles, category.id, isNewArrivals, search, filter]);
+  }, [categoryArticles, selectedSub, search, filter]);
 
   const siblingCategories = allCategories
     .filter((c) => c.is_visible)
@@ -67,7 +86,7 @@ export function CollectionDetailClient({
           <img
             src={category.cover_image_url || '/images/cat-formal-casual.webp'}
             alt={pickLocalized(category.name_en, category.name_hi)}
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-top"
           />
         </div>
         <div className="md:col-span-7 p-6 sm:p-10">
@@ -100,6 +119,60 @@ export function CollectionDetailClient({
           </Link>
         ))}
       </div>
+
+      {/* Subcategories Bar on Top of Products */}
+      {subcategories.length > 0 && (
+        <div className="bg-surface border border-border rounded-2xl p-4 sm:p-5 shadow-card mb-6">
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-accent font-semibold mb-3">
+            <Tag className="w-3.5 h-3.5" />
+            <span>
+              {locale === 'hi' ? 'सब-कैटेगरी चुनें' : 'Browse Subcategories'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedSub('all')}
+              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
+                selectedSub === 'all'
+                  ? 'bg-primary text-white shadow-sm'
+                  : 'bg-background border border-border text-primary hover:border-accent'
+              }`}
+            >
+              {locale === 'hi' ? 'सभी' : 'All'} ({categoryArticles.length})
+            </button>
+            {subcategories.map((sub) => {
+              const count = categoryArticles.filter((a) =>
+                articleMatchesSubcategory(a, sub)
+              ).length;
+              const active = selectedSub === sub;
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setSelectedSub(active ? 'all' : sub)}
+                  className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
+                    active
+                      ? 'bg-accent text-white shadow-sm'
+                      : 'bg-background border border-border text-primary hover:border-accent'
+                  }`}
+                >
+                  {sub}
+                  {count > 0 && (
+                    <span
+                      className={`ml-1.5 text-[10px] ${
+                        active ? 'text-white/85' : 'text-muted'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
@@ -138,8 +211,17 @@ export function CollectionDetailClient({
 
       {/* Articles Grid */}
       {scopedArticles.length === 0 ? (
-        <div className="bg-surface border border-border rounded-2xl p-14 text-center text-muted text-sm">
-          {t.collections.emptyState}
+        <div className="bg-surface border border-border rounded-2xl p-14 text-center space-y-3">
+          <p className="text-muted text-sm">{t.collections.emptyState}</p>
+          {selectedSub !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setSelectedSub('all')}
+              className="px-4 py-2 rounded-full bg-accent text-white text-xs font-semibold"
+            >
+              {locale === 'hi' ? 'सभी आर्टिकल देखें' : 'Show All in Category'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { X, Upload, Loader2 } from 'lucide-react';
 import type { Article, Category } from '@/lib/types';
 import { dataService } from '@/lib/data-service';
+import { DEFAULT_SUBCATEGORIES } from '@/lib/subcategories';
 import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
 
 interface ArticleModalProps {
@@ -183,15 +184,45 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-primary mb-1">Fit / Sub-type</label>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-semibold text-primary mb-1">
+                Subcategory / Fit
+              </label>
               <input
                 type="text"
                 value={fitOrType}
                 onChange={(e) => setFitOrType(e.target.value)}
-                placeholder="e.g. Boxy Fit"
+                placeholder="e.g. Casual Shirts (H/S, F/S) or Baggy Fit"
                 className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
+              {(() => {
+                const selectedCat = categories.find((c) => c.id === categoryId);
+                const opts =
+                  (selectedCat?.subcategories && selectedCat.subcategories.length > 0
+                    ? selectedCat.subcategories
+                    : selectedCat
+                    ? DEFAULT_SUBCATEGORIES[selectedCat.slug] ?? []
+                    : []);
+                if (opts.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {opts.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setFitOrType(opt)}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium transition-colors ${
+                          fitOrType === opt
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-border bg-background text-primary hover:border-accent'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
             <div>
               <label className="block text-xs font-semibold text-primary mb-1">Sizes (comma)</label>
@@ -309,6 +340,13 @@ export function CategoryModal({ category, nextSortOrder, onClose, onSave }: Cate
   const [descEn, setDescEn] = useState(category?.description_en ?? '');
   const [descHi, setDescHi] = useState(category?.description_hi ?? '');
   const [descHiEdited, setDescHiEdited] = useState(Boolean(category?.description_hi));
+  const initialSubs =
+    category?.subcategories && category.subcategories.length > 0
+      ? category.subcategories
+      : category?.slug
+      ? DEFAULT_SUBCATEGORIES[category.slug] ?? []
+      : [];
+  const [subcategoriesStr, setSubcategoriesStr] = useState(initialSubs.join(' | '));
   const [coverUrl, setCoverUrl] = useState(category?.cover_image_url ?? '/images/cat-formal-casual.webp');
   const [uploadNote, setUploadNote] = useState('');
   const [isVisible, setIsVisible] = useState(category?.is_visible ?? true);
@@ -367,6 +405,10 @@ export function CategoryModal({ category, nextSortOrder, onClose, onSave }: Cate
           description_en: descEn.trim(),
           description_hi: descHi.trim(),
           cover_image_url: coverUrl.trim() || '/images/cat-formal-casual.webp',
+          subcategories: subcategoriesStr
+            .split('|')
+            .map((s) => s.trim())
+            .filter(Boolean),
           is_visible: isVisible,
           is_special_section: isSpecial,
           sort_order: category?.sort_order ?? nextSortOrder,
@@ -488,6 +530,22 @@ export function CategoryModal({ category, nextSortOrder, onClose, onSave }: Cate
               placeholder="ऑटो-अनुवाद या स्वयं लिखें"
               className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-primary mb-1">
+              Subcategories <span className="font-normal text-muted">(separate with | )</span>
+            </label>
+            <textarea
+              rows={2}
+              value={subcategoriesStr}
+              onChange={(e) => setSubcategoriesStr(e.target.value)}
+              placeholder="Casual Shirts (H/S, F/S) | Polo T-Shirts (H/S, F/S) | Oversized T-Shirts"
+              className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+            />
+            <p className="text-[10px] text-muted mt-1">
+              Use <code className="text-primary">|</code> so commas inside brackets like <code className="text-primary">(H/S, F/S)</code> stay together.
+            </p>
           </div>
 
           <div>

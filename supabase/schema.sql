@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS categories (
   description_en TEXT,
   description_hi TEXT,
   cover_image_url TEXT,
+  subcategories TEXT[] DEFAULT '{}',
   is_special_section BOOLEAN DEFAULT FALSE, -- true for Ramraj Clothing
   is_visible BOOLEAN DEFAULT TRUE,          -- toggle New Arrivals, etc.
   sort_order INT DEFAULT 0,
@@ -116,3 +117,6 @@ CREATE TABLE IF NOT EXISTS admin_config (
 ALTER TABLE admin_config ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.admin_config FROM anon, authenticated;
 GRANT ALL ON public.admin_config TO service_role;
+
+-- Migration helper for existing databases:
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}';

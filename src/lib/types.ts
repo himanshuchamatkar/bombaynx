@@ -8,6 +8,7 @@ export interface Category {
   description_en: string;
   description_hi: string;
   cover_image_url: string;
+  subcategories?: string[];
   is_special_section: boolean;
   is_visible: boolean;
   sort_order: number;

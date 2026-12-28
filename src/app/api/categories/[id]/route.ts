@@ -24,10 +24,25 @@ export async function PATCH(
     const { id: _ignore, created_at: _ignoreCreated, ...patch } = body;
     void _ignore;
     void _ignoreCreated;
-    const rows = await supabaseAdmin<Category[]>(`categories?id=eq.${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    });
+    let rows: Category[];
+    try {
+      rows = await supabaseAdmin<Category[]>(`categories?id=eq.${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('subcategories') && msg.includes('schema cache')) {
+        const { subcategories: _drop, ...fallbackPatch } = patch;
+        void _drop;
+        rows = await supabaseAdmin<Category[]>(`categories?id=eq.${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(fallbackPatch),
+        });
+      } else {
+        throw err;
+      }
+    }
     if (!rows || rows.length === 0) {
       return NextResponse.json({ error: 'Category not found' }, { status: 404 });
     }
