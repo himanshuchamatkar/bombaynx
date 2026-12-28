@@ -5,5 +5,8 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 data/local-db.json
+data/admin-auth.json
+*.docx
+~$*
 public/uploads/*
 !public/uploads/.gitkeep

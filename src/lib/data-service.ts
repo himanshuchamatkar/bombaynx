@@ -6,7 +6,6 @@ import type {
   Review,
   ShopSettings,
 } from './types';
-import { isSupabaseConfigured, supabaseRest } from './supabase';
 
 export const DATA_MODE: 'local' | 'supabase' =
   process.env.NEXT_PUBLIC_DATA_MODE === 'supabase' ? 'supabase' : 'local';
@@ -36,202 +35,49 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * All client operations go through Next.js API routes, which seamlessly persist
+ * to either local JSON (`local` mode) or Supabase via server-side service role (`supabase` mode).
+ */
 export const dataService = {
-  async getCatalog(): Promise<LocalDatabase> {
-    if (isSupabaseConfigured()) {
-      const [categories, articles, gallery_items, reviews, settingsArr] =
-        await Promise.all([
-          supabaseRest<Category[]>('categories?order=sort_order.asc'),
-          supabaseRest<Article[]>('articles?order=created_at.desc'),
-          supabaseRest<GalleryItem[]>('gallery_items?order=created_at.desc'),
-          supabaseRest<Review[]>('reviews?order=created_at.desc'),
-          supabaseRest<ShopSettings[]>('shop_settings?id=eq.1'),
-        ]);
-      return {
-        categories,
-        articles,
-        gallery_items,
-        reviews,
-        shop_settings: settingsArr[0],
-      };
-    }
-    return apiJson<LocalDatabase>('/api/catalog');
-  },
+  getCatalog: () => apiJson<LocalDatabase>('/api/catalog'),
 
   // Categories
-  async createCategory(payload: Omit<Category, 'id'>): Promise<Category> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Category[]>('categories', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Category>('/api/categories', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async updateCategory(id: string, payload: Partial<Category>): Promise<Category> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Category[]>(`categories?id=eq.${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Category>(`/api/categories/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deleteCategory(id: string): Promise<void> {
-    if (isSupabaseConfigured()) {
-      await supabaseRest<void>(`categories?id=eq.${id}`, {
-        method: 'DELETE',
-        accessToken: getStoredToken(),
-      });
-      return;
-    }
-    await apiJson<void>(`/api/categories/${id}`, { method: 'DELETE' });
-  },
+  createCategory: (payload: Omit<Category, 'id'>) =>
+    apiJson<Category>('/api/categories', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCategory: (id: string, payload: Partial<Category>) =>
+    apiJson<Category>(`/api/categories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteCategory: (id: string) =>
+    apiJson<void>(`/api/categories/${id}`, { method: 'DELETE' }),
 
   // Articles
-  async createArticle(payload: Omit<Article, 'id'>): Promise<Article> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Article[]>('articles', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Article>('/api/articles', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async updateArticle(id: string, payload: Partial<Article>): Promise<Article> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Article[]>(`articles?id=eq.${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ ...payload, updated_at: new Date().toISOString() }),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Article>(`/api/articles/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deleteArticle(id: string): Promise<void> {
-    if (isSupabaseConfigured()) {
-      await supabaseRest<void>(`articles?id=eq.${id}`, {
-        method: 'DELETE',
-        accessToken: getStoredToken(),
-      });
-      return;
-    }
-    await apiJson<void>(`/api/articles/${id}`, { method: 'DELETE' });
-  },
+  createArticle: (payload: Omit<Article, 'id'>) =>
+    apiJson<Article>('/api/articles', { method: 'POST', body: JSON.stringify(payload) }),
+  updateArticle: (id: string, payload: Partial<Article>) =>
+    apiJson<Article>(`/api/articles/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteArticle: (id: string) =>
+    apiJson<void>(`/api/articles/${id}`, { method: 'DELETE' }),
 
   // Gallery
-  async createGalleryItem(payload: Omit<GalleryItem, 'id'>): Promise<GalleryItem> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<GalleryItem[]>('gallery_items', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<GalleryItem>('/api/gallery', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deleteGalleryItem(id: string): Promise<void> {
-    if (isSupabaseConfigured()) {
-      await supabaseRest<void>(`gallery_items?id=eq.${id}`, {
-        method: 'DELETE',
-        accessToken: getStoredToken(),
-      });
-      return;
-    }
-    await apiJson<void>(`/api/gallery/${id}`, { method: 'DELETE' });
-  },
+  createGalleryItem: (payload: Omit<GalleryItem, 'id'>) =>
+    apiJson<GalleryItem>('/api/gallery', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteGalleryItem: (id: string) =>
+    apiJson<void>(`/api/gallery/${id}`, { method: 'DELETE' }),
 
   // Reviews
-  async createReview(payload: Omit<Review, 'id'>): Promise<Review> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Review[]>('reviews', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Review>('/api/reviews', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async updateReview(id: string, payload: Partial<Review>): Promise<Review> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<Review[]>(`reviews?id=eq.${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<Review>(`/api/reviews/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
-  },
-
-  async deleteReview(id: string): Promise<void> {
-    if (isSupabaseConfigured()) {
-      await supabaseRest<void>(`reviews?id=eq.${id}`, {
-        method: 'DELETE',
-        accessToken: getStoredToken(),
-      });
-      return;
-    }
-    await apiJson<void>(`/api/reviews/${id}`, { method: 'DELETE' });
-  },
+  createReview: (payload: Omit<Review, 'id'>) =>
+    apiJson<Review>('/api/reviews', { method: 'POST', body: JSON.stringify(payload) }),
+  updateReview: (id: string, payload: Partial<Review>) =>
+    apiJson<Review>(`/api/reviews/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteReview: (id: string) =>
+    apiJson<void>(`/api/reviews/${id}`, { method: 'DELETE' }),
 
   // Settings
-  async updateSettings(payload: Partial<ShopSettings>): Promise<ShopSettings> {
-    if (isSupabaseConfigured()) {
-      const [row] = await supabaseRest<ShopSettings[]>('shop_settings?id=eq.1', {
-        method: 'PATCH',
-        body: JSON.stringify({ ...payload, updated_at: new Date().toISOString() }),
-        accessToken: getStoredToken(),
-      });
-      return row;
-    }
-    return apiJson<ShopSettings>('/api/settings', {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    });
-  },
+  updateSettings: (payload: Partial<ShopSettings>) =>
+    apiJson<ShopSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
 
-  // Upload image helper (auto-converts images to WebP via /api/upload)
-  async uploadImage(
-    file: File,
-    purpose: 'catalog' | 'hero' = 'catalog'
-  ): Promise<string> {
+  // Upload media (auto-converts images to WebP; uploads to Cloudinary when configured)
+  async uploadImage(file: File, purpose: 'catalog' | 'hero' = 'catalog'): Promise<string> {
     const result = await this.uploadMedia(file, purpose);
     return result.url;
   },
@@ -239,7 +85,13 @@ export const dataService = {
   async uploadMedia(
     file: File,
     purpose: 'catalog' | 'hero' = 'catalog'
-  ): Promise<{ url: string; format: string; originalBytes: number; savedBytes: number }> {
+  ): Promise<{
+    url: string;
+    format: string;
+    storage?: string;
+    originalBytes: number;
+    savedBytes: number;
+  }> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('purpose', purpose);
@@ -256,6 +108,7 @@ export const dataService = {
     return (await res.json()) as {
       url: string;
       format: string;
+      storage?: string;
       originalBytes: number;
       savedBytes: number;
     };

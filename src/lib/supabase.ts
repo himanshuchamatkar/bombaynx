@@ -1,4 +1,4 @@
-// Lightweight Supabase PostgREST & Auth helper.
+// Lightweight Supabase PostgREST helper (public reads + server-side admin writes).
 // Activates automatically when NEXT_PUBLIC_DATA_MODE=supabase and env keys are set.
 
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -12,13 +12,13 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function getSupabaseHeaders(accessToken?: string | null): HeadersInit {
-  const headers: Record<string, string> = {
-    apikey: SUPABASE_ANON_KEY,
+  const key = accessToken || SUPABASE_ANON_KEY;
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
     'Content-Type': 'application/json',
     Prefer: 'return=representation',
   };
-  headers.Authorization = `Bearer ${accessToken || SUPABASE_ANON_KEY}`;
-  return headers;
 }
 
 export async function supabaseRest<T>(
@@ -42,21 +42,38 @@ export async function supabaseRest<T>(
     throw new Error(`Supabase REST error (${res.status}): ${text}`);
   }
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
-export async function supabaseSignIn(email: string, password: string) {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
+/**
+ * Server-only helper using SUPABASE_SERVICE_ROLE_KEY.
+ * NEVER call from client components.
+ */
+export async function supabaseAdmin<T>(
+  tablePath: string,
+  options?: RequestInit
+): Promise<T> {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+  if (!SUPABASE_URL || !serviceKey) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured on the server.');
+  }
+  const { headers, ...rest } = options ?? {};
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${tablePath}`, {
+    ...rest,
     headers: {
-      apikey: SUPABASE_ANON_KEY,
+      apikey: serviceKey,
       'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+      ...(headers ?? {}),
     },
-    body: JSON.stringify({ email, password }),
+    cache: 'no-store',
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error_description || err.msg || 'Invalid credentials');
+    const text = await res.text();
+    throw new Error(`Supabase admin error (${res.status}): ${text}`);
   }
-  return res.json();
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }

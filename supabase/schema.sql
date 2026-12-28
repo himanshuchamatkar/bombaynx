@@ -100,3 +100,19 @@ CREATE POLICY "Admin write articles" ON articles FOR ALL TO authenticated USING 
 CREATE POLICY "Admin write gallery" ON gallery_items FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admin write reviews" ON reviews FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admin write settings" ON shop_settings FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- Explicit schema & table grants (required on newer Supabase projects)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON public.categories, public.articles, public.gallery_items, public.reviews, public.shop_settings TO anon;
+GRANT ALL ON public.categories, public.articles, public.gallery_items, public.reviews, public.shop_settings TO authenticated, service_role;
+
+-- 6. Admin Credentials (Server-Only — NO anon/public access)
+CREATE TABLE IF NOT EXISTS admin_config (
+  id INT PRIMARY KEY DEFAULT 1,
+  username TEXT NOT NULL DEFAULT 'admin',
+  password_hash TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE admin_config ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.admin_config FROM anon, authenticated;
+GRANT ALL ON public.admin_config TO service_role;

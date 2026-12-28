@@ -34,7 +34,6 @@ import type {
   ShopSettings,
 } from '@/lib/types';
 import { DATA_MODE, dataService } from '@/lib/data-service';
-import { supabaseSignIn } from '@/lib/supabase';
 import { LogoMark } from '@/components/LogoMark';
 import { ArticleModal, CategoryModal } from './AdminModals';
 import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
@@ -87,6 +86,15 @@ export function AdminClient() {
   const [annHiEdited, setAnnHiEdited] = useState(true);
   const [addrHiEdited, setAddrHiEdited] = useState(true);
   const [hoursHiEdited, setHoursHiEdited] = useState(true);
+
+  // Admin password change state
+  const [activeAdminUser, setActiveAdminUser] = useState('admin');
+  const [currentAdminPass, setCurrentAdminPass] = useState('');
+  const [newAdminUser, setNewAdminUser] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [passError, setPassError] = useState('');
+  const [passSaving, setPassSaving] = useState(false);
 
   const galTranslate = useAutoTranslate({
     sourceText: galCapEn,
@@ -146,17 +154,15 @@ export function AdminClient() {
 
   useEffect(() => {
     async function checkAuth() {
-      if (DATA_MODE === 'supabase') {
-        const token = window.localStorage.getItem('bombay_nx_admin_token');
-        setIsAuthenticated(Boolean(token));
-        setAuthChecked(true);
-        if (token) refreshData();
-        return;
-      }
       try {
-        const res = await fetch('/api/auth', { cache: 'no-store' });
-        const data = (await res.json()) as { authenticated: boolean };
+        const token = window.localStorage.getItem('bombay_nx_admin_token');
+        const res = await fetch('/api/auth', {
+          cache: 'no-store',
+          headers: token ? { 'x-admin-token': token } : undefined,
+        });
+        const data = (await res.json()) as { authenticated: boolean; username?: string };
         setIsAuthenticated(data.authenticated);
+        if (data.username) setActiveAdminUser(data.username);
         if (data.authenticated) refreshData();
       } finally {
         setAuthChecked(true);
@@ -170,23 +176,18 @@ export function AdminClient() {
     setAuthLoading(true);
     setAuthError('');
     try {
-      if (DATA_MODE === 'supabase') {
-        const session = await supabaseSignIn(username.trim(), password);
-        window.localStorage.setItem('bombay_nx_admin_token', session.access_token);
-        setIsAuthenticated(true);
-        refreshData();
-      } else {
-        const res = await fetch('/api/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: username.trim(), password }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Login failed');
-        window.localStorage.setItem('bombay_nx_admin_token', data.token);
-        setIsAuthenticated(true);
-        refreshData();
-      }
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Login failed');
+      window.localStorage.setItem('bombay_nx_admin_token', data.token);
+      if (data.username) setActiveAdminUser(data.username);
+      setIsAuthenticated(true);
+      setPassword('');
+      refreshData();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Invalid credentials');
     } finally {
@@ -196,11 +197,60 @@ export function AdminClient() {
 
   const handleLogout = async () => {
     window.localStorage.removeItem('bombay_nx_admin_token');
-    if (DATA_MODE !== 'supabase') {
-      await fetch('/api/auth', { method: 'DELETE' });
-    }
+    await fetch('/api/auth', { method: 'DELETE' });
     setIsAuthenticated(false);
     setDb(null);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassError('');
+    if (!currentAdminPass) {
+      setPassError('Please enter your current password.');
+      return;
+    }
+    if (!newAdminPass && !newAdminUser.trim()) {
+      setPassError('Enter a new password or new username.');
+      return;
+    }
+    if (newAdminPass && newAdminPass.length < 6) {
+      setPassError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newAdminPass && newAdminPass !== confirmAdminPass) {
+      setPassError('New passwords do not match.');
+      return;
+    }
+
+    setPassSaving(true);
+    try {
+      const token = window.localStorage.getItem('bombay_nx_admin_token');
+      const res = await fetch('/api/auth', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-admin-token': token } : {}),
+        },
+        body: JSON.stringify({
+          currentPassword: currentAdminPass,
+          newPassword: newAdminPass || undefined,
+          newUsername: newAdminUser.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update credentials');
+      if (data.token) window.localStorage.setItem('bombay_nx_admin_token', data.token);
+      if (data.username) setActiveAdminUser(data.username);
+      setCurrentAdminPass('');
+      setNewAdminUser('');
+      setNewAdminPass('');
+      setConfirmAdminPass('');
+      showToast('Admin login credentials updated');
+    } catch (err) {
+      setPassError(err instanceof Error ? err.message : 'Failed to update password');
+    } finally {
+      setPassSaving(false);
+    }
   };
 
   // Stock quick +/- updater
@@ -409,14 +459,14 @@ export function AdminClient() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-primary mb-1">
-                {DATA_MODE === 'supabase' ? 'Admin Email' : 'Username'}
+                Username
               </label>
               <input
-                type={DATA_MODE === 'supabase' ? 'email' : 'text'}
+                type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={DATA_MODE === 'supabase' ? 'admin@bombaynx.com' : 'admin'}
+                placeholder="admin"
                 className="w-full px-4 py-2.5 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
             </div>
@@ -1234,6 +1284,7 @@ export function AdminClient() {
 
               {/* SHOP SETTINGS TAB */}
               {activeTab === 'settings' && settingsDraft && (
+                <>
                 <form
                   onSubmit={handleSaveSettings}
                   className="bg-surface border border-border rounded-2xl p-6 sm:p-8 shadow-card space-y-6 max-w-4xl"
@@ -1621,6 +1672,96 @@ export function AdminClient() {
                     </button>
                   </div>
                 </form>
+
+                {/* Admin Account & Change Password Card */}
+                <form
+                  onSubmit={handleChangePassword}
+                  className="mt-8 bg-surface border border-border rounded-2xl p-6 sm:p-8 shadow-card space-y-5 max-w-4xl"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="font-editorial text-2xl font-semibold text-primary">
+                        Admin Login &amp; Change Password
+                      </h2>
+                      <p className="text-xs text-muted mt-1">
+                        Signed in as <span className="font-semibold text-primary">{activeAdminUser}</span>. No email ID required.
+                      </p>
+                    </div>
+                    <Lock className="w-5 h-5 text-accent shrink-0" />
+                  </div>
+
+                  {passError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                      {passError}
+                    </div>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Current Password *
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={currentAdminPass}
+                        onChange={(e) => setCurrentAdminPass(e.target.value)}
+                        placeholder="Enter current password"
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        New Username <span className="font-normal text-muted">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={newAdminUser}
+                        onChange={(e) => setNewAdminUser(e.target.value)}
+                        placeholder={`Keep "${activeAdminUser}"`}
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        New Password <span className="font-normal text-muted">(min 6 chars)</span>
+                      </label>
+                      <input
+                        type="password"
+                        value={newAdminPass}
+                        onChange={(e) => setNewAdminPass(e.target.value)}
+                        placeholder="Enter new password"
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-primary mb-1">
+                        Confirm New Password
+                      </label>
+                      <input
+                        type="password"
+                        value={confirmAdminPass}
+                        onChange={(e) => setConfirmAdminPass(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-1">
+                    <button
+                      type="submit"
+                      disabled={passSaving}
+                      className="px-7 py-3 rounded-full bg-primary hover:bg-accent disabled:opacity-60 text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
+                    >
+                      {passSaving ? 'Updating...' : 'Update Password'}
+                    </button>
+                  </div>
+                </form>
+                </>
               )}
             </>
           )
