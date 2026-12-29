@@ -25,6 +25,7 @@ export interface Article {
   sizes: string[];
   quantity: number;
   image_url: string;
+  gallery_urls?: string[];
   is_new_arrival: boolean;
   is_active: boolean;
   created_at?: string;

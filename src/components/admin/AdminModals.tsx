@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Upload, Loader2 } from 'lucide-react';
+import { X, Upload, Loader2, Plus, Star } from 'lucide-react';
 import type { Article, Category } from '@/lib/types';
 import { dataService } from '@/lib/data-service';
 import { DEFAULT_SUBCATEGORIES } from '@/lib/subcategories';
@@ -24,6 +24,9 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
   const [sizesStr, setSizesStr] = useState(article?.sizes?.join(', ') ?? 'M, L, XL');
   const [quantity, setQuantity] = useState(article?.quantity ?? 10);
   const [imageUrl, setImageUrl] = useState(article?.image_url ?? '/images/cat-formal-casual.webp');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(article?.gallery_urls ?? []);
+  const [extraUrlDraft, setExtraUrlDraft] = useState('');
+  const [extraUploading, setExtraUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState('');
   const [isNewArrival, setIsNewArrival] = useState(article?.is_new_arrival ?? false);
   const [isActive, setIsActive] = useState(article?.is_active ?? true);
@@ -59,6 +62,35 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
     }
   };
 
+  const handleExtraFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const files = Array.from(input.files ?? []);
+    if (files.length === 0) return;
+    setExtraUploading(true);
+    setError('');
+    setUploadNote('');
+    try {
+      const uploaded: string[] = [];
+      let totalOrig = 0;
+      let totalSaved = 0;
+      for (const file of files) {
+        const res = await dataService.uploadMedia(file, 'catalog');
+        uploaded.push(res.url);
+        totalOrig += res.originalBytes;
+        totalSaved += res.savedBytes;
+      }
+      setGalleryUrls((prev) => [...new Set([...prev, ...uploaded])]);
+      setUploadNote(
+        `Added ${uploaded.length} photo${uploaded.length > 1 ? 's' : ''} (${formatBytes(totalOrig)} → ${formatBytes(totalSaved)} WebP)`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Multi-photo upload failed');
+    } finally {
+      setExtraUploading(false);
+      input.value = '';
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!articleNumber.trim() || !titleEn.trim() || !categoryId) {
@@ -81,6 +113,7 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
             .filter(Boolean),
           quantity: Math.max(0, Number(quantity) || 0),
           image_url: imageUrl.trim() || '/images/cat-formal-casual.webp',
+          gallery_urls: galleryUrls.filter((u) => u && u !== imageUrl.trim()),
           is_new_arrival: isNewArrival,
           is_active: isActive,
         },
@@ -250,7 +283,7 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
 
           <div>
             <label className="block text-xs font-semibold text-primary mb-1">
-              Product Image <span className="font-normal text-muted">(auto-converts to WebP)</span>
+              Primary Cover Photo <span className="font-normal text-muted">(auto-converts to WebP)</span>
             </label>
             <div className="flex items-center gap-3">
               <img
@@ -273,7 +306,7 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
                     ) : (
                       <Upload className="w-3.5 h-3.5 text-accent" />
                     )}
-                    <span>{uploading ? 'Converting to WebP...' : 'Upload Photo'}</span>
+                    <span>{uploading ? 'Uploading...' : 'Upload Cover'}</span>
                     <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
                   </label>
                   {uploadNote && (
@@ -281,6 +314,96 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Optional Additional Photos (Multi-Upload) */}
+          <div className="p-3.5 rounded-xl border border-border bg-background/60 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-primary">
+                  Additional Photos <span className="font-normal text-muted">(optional)</span>
+                </p>
+                <p className="text-[10px] text-muted">
+                  Show back view, fabric close-up, collar or fit angles.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:border-accent text-xs font-semibold text-primary cursor-pointer shrink-0">
+                {extraUploading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5 text-accent" />
+                )}
+                <span>{extraUploading ? 'Uploading...' : 'Add Multiple Photos'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleExtraFiles}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {galleryUrls.length > 0 && (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                {galleryUrls.map((url, idx) => (
+                  <div
+                    key={url + idx}
+                    className="relative group rounded-lg overflow-hidden border border-border bg-surface aspect-[4/5]"
+                  >
+                    <img src={url} alt={`Extra ${idx + 1}`} className="w-full h-full object-cover object-top" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGalleryUrls((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label="Remove photo"
+                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prevCover = imageUrl;
+                        setImageUrl(url);
+                        setGalleryUrls((prev) => {
+                          const rest = prev.filter((_, i) => i !== idx);
+                          return prevCover && prevCover !== url ? [prevCover, ...rest] : rest;
+                        });
+                      }}
+                      title="Make primary cover photo"
+                      className="absolute bottom-1 inset-x-1 py-0.5 rounded bg-black/65 hover:bg-accent text-white text-[9px] font-semibold inline-flex items-center justify-center gap-0.5 transition-colors"
+                    >
+                      <Star className="w-2.5 h-2.5" />
+                      <span>Set Cover</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={extraUrlDraft}
+                onChange={(e) => setExtraUrlDraft(e.target.value)}
+                placeholder="Or paste extra image URL..."
+                className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-surface text-xs focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const clean = extraUrlDraft.trim();
+                  if (!clean) return;
+                  setGalleryUrls((prev) => [...new Set([...prev, clean])]);
+                  setExtraUrlDraft('');
+                }}
+                className="px-3 py-1.5 rounded-lg border border-border bg-surface hover:border-accent text-xs font-semibold text-primary shrink-0"
+              >
+                + Add
+              </button>
             </div>
           </div>
 
@@ -315,7 +438,7 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
             </button>
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || uploading || extraUploading}
               className="px-6 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.12em] font-semibold"
             >
               {saving ? 'Saving...' : 'Save Article'}

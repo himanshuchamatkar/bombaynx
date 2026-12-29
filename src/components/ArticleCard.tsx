@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { MessageCircle, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, MessageCircle, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { getStockStatus, type Article, type ShopSettings } from '@/lib/types';
 
@@ -15,23 +15,71 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   const status = getStockStatus(article.quantity);
   const title = pickLocalized(article.title_en, article.title_hi);
 
+  // Deduplicated ordered list: primary cover photo + optional additional photos
+  const photos = useMemo(() => {
+    const raw = [article.image_url, ...(article.gallery_urls ?? [])]
+      .map((u) => (u || '').trim())
+      .filter(Boolean);
+    const unique = [...new Set(raw)];
+    return unique.length > 0 ? unique : ['/images/cat-formal-casual.webp'];
+  }, [article.image_url, article.gallery_urls]);
+
+  const hasMultiplePhotos = photos.length > 1;
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  // Keep index valid if photos list shrinks
+  const safeIdx = photoIdx < photos.length ? photoIdx : 0;
+
   const hasSizes = article.sizes.length > 0;
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedSize, setSelectedSize] = useState<string>('');
 
+  const prevPhoto = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setPhotoIdx((i) => (i - 1 + photos.length) % photos.length);
+  };
+
+  const nextPhoto = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setPhotoIdx((i) => (i + 1) % photos.length);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!hasMultiplePhotos || touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) > 40) {
+      if (delta < 0) nextPhoto();
+      else prevPhoto();
+    }
+  };
+
   useEffect(() => {
-    if (!modalOpen) return;
+    if (!modalOpen && !lightboxOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setModalOpen(false);
+      if (e.key === 'Escape') {
+        setModalOpen(false);
+        setLightboxOpen(false);
+      } else if (lightboxOpen && hasMultiplePhotos) {
+        if (e.key === 'ArrowRight') setPhotoIdx((i) => (i + 1) % photos.length);
+        if (e.key === 'ArrowLeft') setPhotoIdx((i) => (i - 1 + photos.length) % photos.length);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [modalOpen]);
+  }, [modalOpen, lightboxOpen, hasMultiplePhotos, photos.length]);
 
   const badgeStyle =
     status === 'in_stock'
@@ -73,11 +121,16 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   return (
     <>
       <article className="group bg-surface border border-border rounded-2xl overflow-hidden shadow-card hover:shadow-soft hover:border-accent/40 transition-all duration-200 flex flex-col">
-        {/* Product Photo */}
-        <div className="relative aspect-[4/5] bg-[#F5F4F1] overflow-hidden">
+        {/* Product Photo / Carousel */}
+        <div
+          className="relative aspect-[4/5] bg-[#F5F4F1] overflow-hidden cursor-zoom-in"
+          onClick={() => setLightboxOpen(true)}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
           <img
-            src={article.image_url || '/images/cat-formal-casual.webp'}
-            alt={title}
+            src={photos[safeIdx]}
+            alt={`${title}${hasMultiplePhotos ? ` — photo ${safeIdx + 1}` : ''}`}
             loading="lazy"
             className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
           />
@@ -91,6 +144,50 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-accent text-white text-[10px] uppercase tracking-[0.14em] font-semibold">
               {t.collections.newBadge}
             </span>
+          )}
+
+          {/* Multi-photo controls */}
+          {hasMultiplePhotos && (
+            <>
+              <button
+                type="button"
+                onClick={prevPhoto}
+                aria-label="Previous photo"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-primary shadow flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={nextPhoto}
+                aria-label="Next photo"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-primary shadow flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              {/* Dot indicators */}
+              <div
+                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/35 backdrop-blur-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {photos.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setPhotoIdx(idx)}
+                    aria-label={`View photo ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === safeIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/60 hover:bg-white/90'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/55 text-white text-[10px] font-medium">
+                {safeIdx + 1}/{photos.length}
+              </span>
+            </>
           )}
         </div>
 
@@ -150,6 +247,104 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
         </div>
       </article>
 
+      {/* Fullscreen Photo Lightbox Viewer */}
+      {lightboxOpen && (
+        <div
+          className="fixed inset-0 z-[105] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-2xl bg-surface rounded-2xl overflow-hidden shadow-soft flex flex-col max-h-[92vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <div className="min-w-0 pr-3">
+                <span className="inline-block px-2 py-0.5 rounded bg-primary text-white text-[10px] font-semibold tracking-wider mr-2">
+                  #{article.article_number}
+                </span>
+                <span className="text-sm font-semibold text-primary truncate">{title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted shrink-0"
+                aria-label="Close photo viewer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="relative flex-1 bg-[#F3F1ED] flex items-center justify-center overflow-hidden min-h-[280px]"
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            >
+              <img
+                src={photos[safeIdx]}
+                alt={`${title} photo ${safeIdx + 1}`}
+                className="max-h-[65vh] w-full object-contain"
+              />
+              {hasMultiplePhotos && (
+                <>
+                  <button
+                    type="button"
+                    onClick={prevPhoto}
+                    aria-label="Previous photo"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-primary shadow-md flex items-center justify-center"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={nextPhoto}
+                    aria-label="Next photo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-primary shadow-md flex items-center justify-center"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {hasMultiplePhotos && (
+              <div className="flex items-center gap-2 overflow-x-auto px-4 py-3 border-t border-border bg-background">
+                {photos.map((url, idx) => (
+                  <button
+                    key={url + idx}
+                    type="button"
+                    onClick={() => setPhotoIdx(idx)}
+                    className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 transition-all ${
+                      idx === safeIdx ? 'border-accent' : 'border-transparent opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={url} alt="" className="w-full h-full object-cover object-top" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="px-4 py-3 border-t border-border flex items-center justify-between gap-3 bg-surface">
+              <span className="text-xs text-muted">
+                {hasMultiplePhotos ? `${safeIdx + 1} / ${photos.length} photos` : statusText}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxOpen(false);
+                  handleInquiryClick();
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{t.collections.askWhatsapp}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Size Selector Modal before WhatsApp Inquiry */}
       {modalOpen && (
         <div
@@ -166,7 +361,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="flex items-center gap-3 min-w-0">
                 <img
-                  src={article.image_url || '/images/cat-formal-casual.webp'}
+                  src={photos[0]}
                   alt={title}
                   className="w-12 h-14 rounded-lg object-cover object-top border border-border shrink-0"
                 />

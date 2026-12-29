@@ -73,8 +73,11 @@ async function isUrlStillReferenced(url: string): Promise<boolean> {
   if (isSupabaseConfigured()) {
     try {
       const enc = encodeURIComponent(url);
-      const [arts, cats, gal, revs, sets] = await Promise.all([
+      const [arts, artsGallery, cats, gal, revs, sets] = await Promise.all([
         supabaseAdmin<{ id: string }[]>(`articles?image_url=eq.${enc}&select=id&limit=1`),
+        supabaseAdmin<{ id: string }[]>(
+          `articles?gallery_urls=cs.{${encodeURIComponent(`"${url}"`)}}&select=id&limit=1`
+        ).catch(() => []),
         supabaseAdmin<{ id: string }[]>(`categories?cover_image_url=eq.${enc}&select=id&limit=1`),
         supabaseAdmin<{ id: string }[]>(`gallery_items?image_url=eq.${enc}&select=id&limit=1`),
         supabaseAdmin<{ id: string }[]>(`reviews?customer_photo_url=eq.${enc}&select=id&limit=1`),
@@ -83,7 +86,12 @@ async function isUrlStillReferenced(url: string): Promise<boolean> {
         ),
       ]);
       return Boolean(
-        arts?.length || cats?.length || gal?.length || revs?.length || sets?.length
+        arts?.length ||
+          artsGallery?.length ||
+          cats?.length ||
+          gal?.length ||
+          revs?.length ||
+          sets?.length
       );
     } catch (err) {
       console.error('Reference check failed; skipping Cloudinary delete to be safe:', err);
@@ -93,7 +101,7 @@ async function isUrlStillReferenced(url: string): Promise<boolean> {
 
   const db = readLocalDb();
   return (
-    db.articles.some((a) => a.image_url === url) ||
+    db.articles.some((a) => a.image_url === url || (a.gallery_urls ?? []).includes(url)) ||
     db.categories.some((c) => c.cover_image_url === url) ||
     db.gallery_items.some((g) => g.image_url === url) ||
     db.reviews.some((r) => r.customer_photo_url === url) ||

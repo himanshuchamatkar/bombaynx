@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS articles (
   sizes TEXT[],                             -- e.g., ARRAY['M','L','XL']
   quantity INT NOT NULL DEFAULT 0,
   image_url TEXT NOT NULL,
+  gallery_urls TEXT[] DEFAULT '{}',
   is_new_arrival BOOLEAN DEFAULT FALSE,
   is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT now(),
@@ -120,3 +121,4 @@ GRANT ALL ON public.admin_config TO service_role;
 
 -- Migration helper for existing databases:
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS gallery_urls TEXT[] DEFAULT '{}';

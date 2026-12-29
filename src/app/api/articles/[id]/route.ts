@@ -5,6 +5,17 @@ import { readLocalDb, writeLocalDb } from '@/lib/local-store';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase';
 import type { Article } from '@/lib/types';
 
+function collectRemovedUrls(
+  oldPrimary: string | undefined,
+  oldGallery: string[] | undefined,
+  nextPrimary: string | undefined,
+  nextGallery: string[] | undefined
+): string[] {
+  const oldSet = new Set([oldPrimary, ...(oldGallery ?? [])].filter(Boolean) as string[]);
+  const nextSet = new Set([nextPrimary, ...(nextGallery ?? [])].filter(Boolean) as string[]);
+  return [...oldSet].filter((u) => !nextSet.has(u));
+}
+
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -16,8 +27,12 @@ export async function PATCH(
   const body = (await req.json()) as Partial<Article>;
 
   if (isSupabaseConfigured()) {
-    const prevRows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`);
-    const oldImageUrl = prevRows?.[0]?.image_url;
+    const prevRows = await supabaseAdmin<Article[]>(
+      `articles?id=eq.${id}&select=image_url,gallery_urls`
+    ).catch(async () =>
+      supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`)
+    );
+    const prev = prevRows?.[0];
 
     const { id: _ignore, created_at: _ignoreCreated, ...rest } = body;
     void _ignore;
@@ -28,17 +43,41 @@ export async function PATCH(
     };
     if (body.article_number) patch.article_number = body.article_number.trim().toUpperCase();
     if (body.quantity !== undefined) patch.quantity = Math.max(0, Number(body.quantity));
+    if (Array.isArray(body.gallery_urls)) {
+      patch.gallery_urls = [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))];
+    }
 
     try {
-      const rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
+      let rows: Article[];
+      try {
+        rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        });
+      } catch (innerErr) {
+        const innerMsg = innerErr instanceof Error ? innerErr.message : '';
+        if (innerMsg.includes('gallery_urls') && innerMsg.includes('schema cache')) {
+          const { gallery_urls: _drop, ...fallbackPatch } = patch;
+          void _drop;
+          rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(fallbackPatch),
+          });
+        } else {
+          throw innerErr;
+        }
+      }
       if (!rows || rows.length === 0) {
         return NextResponse.json({ error: 'Article not found' }, { status: 404 });
       }
-      if (oldImageUrl && body.image_url && oldImageUrl !== body.image_url) {
-        await deleteCloudinaryUrlIfUnused(oldImageUrl);
+      if (prev && (body.image_url !== undefined || body.gallery_urls !== undefined)) {
+        const removed = collectRemovedUrls(
+          prev.image_url,
+          prev.gallery_urls,
+          rows[0].image_url,
+          rows[0].gallery_urls
+        );
+        await Promise.all(removed.map((u) => deleteCloudinaryUrlIfUnused(u)));
       }
       return NextResponse.json(rows[0]);
     } catch (err) {
@@ -55,28 +94,38 @@ export async function PATCH(
   if (idx === -1) {
     return NextResponse.json({ error: 'Article not found' }, { status: 404 });
   }
-  const oldImageUrl = db.articles[idx].image_url;
+  const prev = db.articles[idx];
   const nextNum = body.article_number
     ? body.article_number.trim().toUpperCase()
-    : db.articles[idx].article_number;
+    : prev.article_number;
   if (
-    nextNum !== db.articles[idx].article_number &&
+    nextNum !== prev.article_number &&
     db.articles.some((a) => a.id !== id && a.article_number.toUpperCase() === nextNum)
   ) {
     return NextResponse.json({ error: `Article number ${nextNum} already exists` }, { status: 409 });
   }
   const updated: Article = {
-    ...db.articles[idx],
+    ...prev,
     ...body,
-    id: db.articles[idx].id,
+    id: prev.id,
     article_number: nextNum,
-    quantity: body.quantity !== undefined ? Math.max(0, Number(body.quantity)) : db.articles[idx].quantity,
+    quantity: body.quantity !== undefined ? Math.max(0, Number(body.quantity)) : prev.quantity,
+    gallery_urls: Array.isArray(body.gallery_urls)
+      ? [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))]
+      : prev.gallery_urls,
     updated_at: new Date().toISOString(),
   };
   db.articles[idx] = updated;
   writeLocalDb(db);
-  if (oldImageUrl && body.image_url && oldImageUrl !== body.image_url) {
-    await deleteCloudinaryUrlIfUnused(oldImageUrl);
+
+  if (body.image_url !== undefined || body.gallery_urls !== undefined) {
+    const removed = collectRemovedUrls(
+      prev.image_url,
+      prev.gallery_urls,
+      updated.image_url,
+      updated.gallery_urls
+    );
+    await Promise.all(removed.map((u) => deleteCloudinaryUrlIfUnused(u)));
   }
   return NextResponse.json(updated);
 }
@@ -91,17 +140,23 @@ export async function DELETE(
   const { id } = await context.params;
 
   if (isSupabaseConfigured()) {
-    const prevRows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`);
-    const oldImageUrl = prevRows?.[0]?.image_url;
+    const prevRows = await supabaseAdmin<Article[]>(
+      `articles?id=eq.${id}&select=image_url,gallery_urls`
+    ).catch(async () =>
+      supabaseAdmin<Article[]>(`articles?id=eq.${id}&select=image_url`)
+    );
+    const prev = prevRows?.[0];
     await supabaseAdmin<void>(`articles?id=eq.${id}`, { method: 'DELETE' });
-    await deleteCloudinaryUrlIfUnused(oldImageUrl);
+    const urls = [...new Set([prev?.image_url, ...(prev?.gallery_urls ?? [])].filter(Boolean) as string[])];
+    await Promise.all(urls.map((u) => deleteCloudinaryUrlIfUnused(u)));
     return new NextResponse(null, { status: 204 });
   }
 
   const db = readLocalDb();
-  const oldImageUrl = db.articles.find((a) => a.id === id)?.image_url;
+  const prev = db.articles.find((a) => a.id === id);
   db.articles = db.articles.filter((a) => a.id !== id);
   writeLocalDb(db);
-  await deleteCloudinaryUrlIfUnused(oldImageUrl);
+  const urls = [...new Set([prev?.image_url, ...(prev?.gallery_urls ?? [])].filter(Boolean) as string[])];
+  await Promise.all(urls.map((u) => deleteCloudinaryUrlIfUnused(u)));
   return new NextResponse(null, { status: 204 });
 }

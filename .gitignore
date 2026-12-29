@@ -8,5 +8,6 @@ data/local-db.json
 data/admin-auth.json
 *.docx
 ~$*
+hero-video.mp4
 public/uploads/*
 !public/uploads/.gitkeep
