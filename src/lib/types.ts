@@ -99,12 +99,25 @@ export interface CustomerInquiry {
   created_at?: string;
 }
 
+export interface UgcVideo {
+  id: string;
+  video_url: string;
+  title_en?: string;
+  title_hi?: string;
+  article_id?: string | null;
+  article_number?: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+}
+
 export interface LocalDatabase {
   categories: Category[];
   articles: Article[];
   gallery_items: GalleryItem[];
   reviews: Review[];
   shop_settings: ShopSettings;
+  ugc_videos?: UgcVideo[];
 }
 
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';

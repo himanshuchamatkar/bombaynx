@@ -26,6 +26,7 @@ import {
   Star,
   Lock,
   Users,
+  Video,
 } from 'lucide-react';
 import type {
   Article,
@@ -34,13 +35,14 @@ import type {
   GalleryItemType,
   LocalDatabase,
   ShopSettings,
+  UgcVideo,
 } from '@/lib/types';
 import { DATA_MODE, dataService } from '@/lib/data-service';
 import { LogoMark } from '@/components/LogoMark';
 import { ArticleModal, CategoryModal } from './AdminModals';
 import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
 
-type Tab = 'overview' | 'articles' | 'categories' | 'customers' | 'gallery' | 'reviews' | 'settings';
+type Tab = 'overview' | 'articles' | 'categories' | 'customers' | 'ugc' | 'gallery' | 'reviews' | 'settings';
 
 export function AdminClient() {
   const [authChecked, setAuthChecked] = useState(false);
@@ -102,6 +104,21 @@ export function AdminClient() {
   const [inquiries, setInquiries] = useState<CustomerInquiry[]>([]);
   const [inquirySearch, setInquirySearch] = useState('');
   const [inquiryFilter, setInquiryFilter] = useState<'all' | 'new' | 'returning' | 'sold' | 'inquiry'>('all');
+
+  // UGC Videos form state
+  const [ugcUrl, setUgcUrl] = useState('');
+  const [ugcTitleEn, setUgcTitleEn] = useState('');
+  const [ugcTitleHi, setUgcTitleHi] = useState('');
+  const [ugcTitleHiEdited, setUgcTitleHiEdited] = useState(false);
+  const [ugcArticleId, setUgcArticleId] = useState('');
+  const [ugcSaving, setUgcSaving] = useState(false);
+
+  const ugcTranslate = useAutoTranslate({
+    sourceText: ugcTitleEn,
+    hindiValue: ugcTitleHi,
+    setHindiValue: setUgcTitleHi,
+    manuallyEdited: ugcTitleHiEdited,
+  });
 
   const galTranslate = useAutoTranslate({
     sourceText: galCapEn,
@@ -607,11 +624,93 @@ export function AdminClient() {
   const lowStockArticles = db?.articles.filter((a) => a.quantity > 0 && a.quantity <= 5) ?? [];
   const outOfStockCount = db?.articles.filter((a) => a.quantity <= 0).length ?? 0;
 
+  const handleAddUgcVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ugcUrl.trim()) return;
+    setUgcSaving(true);
+    try {
+      const attached = db?.articles.find((a) => a.id === ugcArticleId);
+      const token = window.localStorage.getItem('bombay_nx_admin_token');
+      const res = await fetch('/api/ugc', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-admin-token': token } : {}),
+        },
+        body: JSON.stringify({
+          video_url: ugcUrl.trim(),
+          title_en: ugcTitleEn.trim(),
+          title_hi: ugcTitleHi.trim(),
+          article_id: attached?.id || null,
+          article_number: attached?.article_number || null,
+          is_active: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add UGC video');
+      setDb((prev) =>
+        prev ? { ...prev, ugc_videos: [data as UgcVideo, ...(prev.ugc_videos ?? [])] } : prev
+      );
+      setUgcUrl('');
+      setUgcTitleEn('');
+      setUgcTitleHi('');
+      setUgcTitleHiEdited(false);
+      setUgcArticleId('');
+      showToast('Added UGC video');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to add UGC video');
+    } finally {
+      setUgcSaving(false);
+    }
+  };
+
+  const toggleUgcActive = async (vid: UgcVideo) => {
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    const res = await fetch(`/api/ugc/${vid.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'x-admin-token': token } : {}),
+      },
+      body: JSON.stringify({ is_active: !vid.is_active }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as UgcVideo;
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              ugc_videos: (prev.ugc_videos ?? []).map((v) => (v.id === vid.id ? updated : v)),
+            }
+          : prev
+      );
+      showToast(`Video is now ${updated.is_active ? 'visible' : 'hidden'}`);
+    }
+  };
+
+  const deleteUgcVideo = async (vid: UgcVideo) => {
+    if (!window.confirm('Delete this UGC video?')) return;
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    const res = await fetch(`/api/ugc/${vid.id}`, {
+      method: 'DELETE',
+      headers: token ? { 'x-admin-token': token } : undefined,
+    });
+    if (res.ok) {
+      setDb((prev) =>
+        prev
+          ? { ...prev, ugc_videos: (prev.ugc_videos ?? []).filter((v) => v.id !== vid.id) }
+          : prev
+      );
+      showToast('Deleted UGC video');
+    }
+  };
+
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'articles', label: 'Articles & Stock', icon: Shirt },
     { id: 'categories', label: 'Categories', icon: FolderKanban },
     { id: 'customers', label: `Customers (${inquiries.length})`, icon: Users },
+    { id: 'ugc', label: `UGC Videos (${db?.ugc_videos?.length ?? 0})`, icon: Video },
     { id: 'gallery', label: 'Gallery', icon: ImageIcon },
     { id: 'reviews', label: 'Reviews', icon: MessageSquareQuote },
     { id: 'settings', label: 'Shop Settings', icon: Settings },
@@ -1256,6 +1355,184 @@ export function AdminClient() {
                           </tbody>
                         </table>
                       </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* UGC VIDEOS TAB */}
+              {activeTab === 'ugc' && (
+                <div className="space-y-8">
+                  <form
+                    onSubmit={handleAddUgcVideo}
+                    className="bg-surface border border-border rounded-2xl p-6 shadow-card space-y-4"
+                  >
+                    <div>
+                      <h2 className="font-editorial text-xl font-semibold text-primary">
+                        Add UGC / Style Reel Video
+                      </h2>
+                      <p className="text-xs text-muted mt-0.5">
+                        Paste a <strong>Google Drive share link</strong> (set sharing to{' '}
+                        <span className="font-semibold text-primary">&ldquo;Anyone with the link → Viewer&rdquo;</span>)
+                        or a direct MP4/Cloudinary video URL. Videos autoplay muted when shoppers scroll to the UGC section.
+                      </p>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Google Drive / Video URL *
+                        </label>
+                        <input
+                          type="url"
+                          required
+                          value={ugcUrl}
+                          onChange={(e) => setUgcUrl(e.target.value)}
+                          placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Attach Product (Buy Now Button)
+                        </label>
+                        <select
+                          value={ugcArticleId}
+                          onChange={(e) => setUgcArticleId(e.target.value)}
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm bg-surface"
+                        >
+                          <option value="">— No product attached (optional) —</option>
+                          {db.articles.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              #{a.article_number} — {a.title_en}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Caption / Title (English, optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={ugcTitleEn}
+                          onChange={(e) => {
+                            setUgcTitleEn(e.target.value);
+                            if (!e.target.value.trim()) setUgcTitleHiEdited(false);
+                          }}
+                          placeholder="e.g. Festive Kurta Look"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-semibold text-primary">
+                            Caption / Title (Hindi)
+                          </label>
+                          <TranslateButton
+                            loading={ugcTranslate.translating}
+                            disabled={!ugcTitleEn.trim()}
+                            onClick={() => {
+                              setUgcTitleHiEdited(false);
+                              ugcTranslate.translateNow();
+                            }}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={ugcTitleHi}
+                          onChange={(e) => {
+                            setUgcTitleHiEdited(true);
+                            setUgcTitleHi(e.target.value);
+                          }}
+                          placeholder="ऑटो-अनुवाद या स्वयं लिखें"
+                          className="w-full px-3.5 py-2 rounded-xl border border-border text-sm font-devanagari"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={ugcSaving}
+                      className="px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.12em] font-semibold"
+                    >
+                      {ugcSaving ? 'Saving...' : 'Add UGC Video'}
+                    </button>
+                  </form>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {(db.ugc_videos ?? []).length === 0 ? (
+                      <div className="sm:col-span-2 lg:col-span-3 bg-surface border border-border rounded-2xl p-10 text-center text-sm text-muted">
+                        No UGC videos added yet. Add your first Google Drive share link above!
+                      </div>
+                    ) : (
+                      (db.ugc_videos ?? []).map((vid) => {
+                        const attached = db.articles.find(
+                          (a) =>
+                            (vid.article_id && a.id === vid.article_id) ||
+                            (vid.article_number && a.article_number === vid.article_number)
+                        );
+                        return (
+                          <div
+                            key={vid.id}
+                            className={`bg-surface border border-border rounded-2xl p-4 shadow-card flex flex-col gap-3 ${
+                              vid.is_active ? '' : 'opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-primary line-clamp-1">
+                                  {vid.title_en || attached?.title_en || 'UGC Video'}
+                                </p>
+                                {attached && (
+                                  <span className="inline-block mt-1 px-2 py-0.5 rounded bg-primary text-white text-[10px] font-semibold tracking-wider">
+                                    #{attached.article_number}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleUgcActive(vid)}
+                                  className={`p-1.5 rounded-lg border text-xs ${
+                                    vid.is_active
+                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                      : 'border-border bg-background text-muted'
+                                  }`}
+                                  title={vid.is_active ? 'Visible (click to hide)' : 'Hidden (click to show)'}
+                                >
+                                  {vid.is_active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteUgcVideo(vid)}
+                                  className="p-1.5 rounded-lg border border-border text-rose-600 hover:border-rose-300"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] text-muted truncate" title={vid.video_url}>
+                              {vid.video_url}
+                            </p>
+
+                            <a
+                              href={vid.video_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Open Source Video
+                            </a>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>

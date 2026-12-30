@@ -152,3 +152,21 @@ CREATE INDEX IF NOT EXISTS idx_customer_inquiries_email ON customer_inquiries (l
 ALTER TABLE customer_inquiries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.customer_inquiries FROM anon, authenticated;
 GRANT ALL ON public.customer_inquiries TO service_role;
+
+-- 8. UGC Shoppable Videos (Google Drive share links or direct MP4/Cloudinary URLs)
+CREATE TABLE IF NOT EXISTS ugc_videos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  video_url TEXT NOT NULL,
+  title_en TEXT,
+  title_hi TEXT,
+  article_id TEXT,
+  article_number TEXT,
+  is_active BOOLEAN DEFAULT TRUE,
+  sort_order INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE ugc_videos ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public read ugc_videos" ON ugc_videos FOR SELECT USING (true);
+CREATE POLICY "Admin write ugc_videos" ON ugc_videos FOR ALL TO authenticated USING (true) WITH CHECK (true);
+GRANT SELECT ON public.ugc_videos TO anon;
+GRANT ALL ON public.ugc_videos TO authenticated, service_role;

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Search, Tag } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -28,6 +28,22 @@ export function CollectionDetailClient({
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'in_stock' | 'new'>('all');
   const [selectedSub, setSelectedSub] = useState<string>('all');
+  const [highlightedArticle, setHighlightedArticle] = useState<string>('');
+
+  // Auto-scroll & highlight product when arriving from a UGC "Buy Now" link (?article=CW-101)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const target = (params.get('article') || '').trim().toUpperCase();
+    if (!target) return;
+    setHighlightedArticle(target);
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`article-${target}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, []);
 
   const isNewArrivals = category.slug === 'new-arrivals';
 
@@ -225,9 +241,22 @@ export function CollectionDetailClient({
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-          {scopedArticles.map((article) => (
-            <ArticleCard key={article.id} article={article} settings={settings} />
-          ))}
+          {scopedArticles.map((article) => {
+            const isHighlighted =
+              highlightedArticle &&
+              article.article_number.toUpperCase() === highlightedArticle;
+            return (
+              <div
+                key={article.id}
+                id={`article-${article.article_number.toUpperCase()}`}
+                className={`rounded-2xl transition-all duration-500 ${
+                  isHighlighted ? 'ring-2 ring-accent ring-offset-2 ring-offset-background' : ''
+                }`}
+              >
+                <ArticleCard article={article} settings={settings} />
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
