@@ -1,7 +1,18 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle, Truck, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Mail,
+  MessageCircle,
+  PartyPopper,
+  ShieldCheck,
+  Truck,
+  X,
+} from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { getStockStatus, type Article, type ShopSettings } from '@/lib/types';
 
@@ -10,12 +21,13 @@ interface ArticleCardProps {
   settings: ShopSettings;
 }
 
+type InquiryStep = 'size' | 'details' | 'otp' | 'done';
+
 export function ArticleCard({ article, settings }: ArticleCardProps) {
   const { t, pickLocalized, locale } = useLanguage();
   const status = getStockStatus(article.quantity);
   const title = pickLocalized(article.title_en, article.title_hi);
 
-  // Deduplicated ordered list: primary cover photo + optional additional photos
   const photos = useMemo(() => {
     const raw = [article.image_url, ...(article.gallery_urls ?? [])]
       .map((u) => (u || '').trim())
@@ -28,13 +40,27 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   const [photoIdx, setPhotoIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const touchStartX = useRef<number | null>(null);
-
-  // Keep index valid if photos list shrinks
   const safeIdx = photoIdx < photos.length ? photoIdx : 0;
 
   const hasSizes = article.sizes.length > 0;
   const [modalOpen, setModalOpen] = useState(false);
+  const [step, setStep] = useState<InquiryStep>(hasSizes ? 'size' : 'details');
   const [selectedSize, setSelectedSize] = useState<string>('');
+
+  // Customer details + OTP flow state
+  const [customerName, setCustomerName] = useState('');
+  const [address, setAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpToken, setOtpToken] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [flowError, setFlowError] = useState('');
+  const [result, setResult] = useState<{
+    isNewCustomer: boolean;
+    discountPercent: number;
+  } | null>(null);
 
   const prevPhoto = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -92,6 +118,9 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   const formattedPrice = hasPrice
     ? `₹${Number(article.price).toLocaleString('en-IN')}`
     : null;
+  const discountedPrice = hasPrice
+    ? `₹${Math.round(Number(article.price) * 0.9).toLocaleString('en-IN')}`
+    : null;
 
   const statusText = article.hide_quantity
     ? status === 'out_of_stock'
@@ -107,25 +136,141 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
 
   const waNumber = (settings.whatsapp_number || `91${settings.phone_primary}`).replace(/\D/g, '');
 
-  const buildWaHref = (sizeChoice?: string) => {
-    const cleanSize = sizeChoice?.trim();
-    const waText =
+  const buildDraftedWaHref = () => {
+    const cleanSize = selectedSize.trim() || 'Not specified';
+    const isNew = result?.isNewCustomer ?? false;
+    const customerTag = isNew
+      ? 'NEW CUSTOMER (Eligible for 10% First-Order Discount)'
+      : 'Returning Customer';
+
+    const lines =
       locale === 'hi'
-        ? cleanSize
-          ? `नमस्ते Bombay NX, क्या आर्टिकल #${article.article_number} (${title}) साइज ${cleanSize} में उपलब्ध है?`
-          : `नमस्ते Bombay NX, क्या आर्टिकल #${article.article_number} (${title}) उपलब्ध है?`
-        : cleanSize
-        ? `Hi Bombay NX, is Article #${article.article_number} (${title}) in Size ${cleanSize} available?`
-        : `Hi Bombay NX, is Article #${article.article_number} (${title}) available?`;
-    return `https://wa.me/${waNumber}?text=${encodeURIComponent(waText)}`;
+        ? [
+            `नमस्ते BOMBAY NX,`,
+            `आर्टिकल: #${article.article_number} (${title})`,
+            formattedPrice ? `कीमत: ${formattedPrice}${isNew && discountedPrice ? ` (10% छूट के बाद: ${discountedPrice})` : ''}` : null,
+            `साइज: ${cleanSize}`,
+            ``,
+            `ग्राहक स्थिति: ${isNew ? 'नया ग्राहक (10% प्रथम ऑर्डर छूट के पात्र)' : 'पुराना ग्राहक'}`,
+            `नाम: ${customerName.trim()}`,
+            `ईमेल: ${email.trim()}`,
+            `पता: ${address.trim()}`,
+            `पिन कोड: ${pincode.trim()}`,
+          ]
+        : [
+            `Hi BOMBAY NX,`,
+            `Article: #${article.article_number} (${title})`,
+            formattedPrice ? `Price: ${formattedPrice}${isNew && discountedPrice ? ` (After 10% OFF: ${discountedPrice})` : ''}` : null,
+            `Size: ${cleanSize}`,
+            ``,
+            `Customer Type: ${customerTag}`,
+            `Name: ${customerName.trim()}`,
+            `Email: ${email.trim()}`,
+            `Address: ${address.trim()}`,
+            `PIN Code: ${pincode.trim()}`,
+          ];
+
+    return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.filter((l) => l !== null).join('\n'))}`;
   };
 
-  const handleInquiryClick = () => {
-    if (!hasSizes) {
-      window.open(buildWaHref(), '_blank', 'noopener,noreferrer');
+  const openInquiryModal = () => {
+    setFlowError('');
+    setResult(null);
+    setOtp('');
+    setOtpToken('');
+    setStep(hasSizes ? 'size' : 'details');
+    setModalOpen(true);
+  };
+
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setFlowError('');
+    if (!customerName.trim() || !address.trim() || !pincode.trim() || !email.trim()) {
+      setFlowError(
+        locale === 'hi'
+          ? 'कृपया नाम, पता, पिन कोड और ईमेल आईडी भरें।'
+          : 'Please fill in your name, address, PIN code, and email ID.'
+      );
       return;
     }
-    setModalOpen(true);
+    if (!/^\d{6}$/.test(pincode.trim())) {
+      setFlowError(
+        locale === 'hi'
+          ? 'कृपया सही 6 अंकों का पिन कोड डालें।'
+          : 'Please enter a valid 6-digit PIN code.'
+      );
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      const res = await fetch('/api/inquiries/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: customerName.trim(),
+          address: address.trim(),
+          pincode: pincode.trim(),
+          email: email.trim(),
+          articleNumber: article.article_number,
+          articleTitle: title,
+          size: selectedSize.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send OTP.');
+      setOtpToken(data.otpToken);
+      setStep('otp');
+    } catch (err) {
+      setFlowError(err instanceof Error ? err.message : 'Failed to send OTP.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFlowError('');
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setFlowError(
+        locale === 'hi'
+          ? 'कृपया ईमेल पर मिला 6 अंकों का OTP डालें।'
+          : 'Please enter the 6-digit OTP sent to your email.'
+      );
+      return;
+    }
+
+    setVerifyingOtp(true);
+    try {
+      const res = await fetch('/api/inquiries/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          otpToken,
+          otp: otp.trim(),
+          email: email.trim(),
+          customerName: customerName.trim(),
+          address: address.trim(),
+          pincode: pincode.trim(),
+          articleId: article.id,
+          articleNumber: article.article_number,
+          articleTitle: title,
+          articlePrice: hasPrice ? Number(article.price) : null,
+          size: selectedSize.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'OTP verification failed.');
+      setResult({
+        isNewCustomer: Boolean(data.isNewCustomer),
+        discountPercent: Number(data.discountPercent || 0),
+      });
+      setStep('done');
+    } catch (err) {
+      setFlowError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setVerifyingOtp(false);
+    }
   };
 
   return (
@@ -145,7 +290,6 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
           />
 
-          {/* Prominent Article Number Badge */}
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-primary/90 backdrop-blur-sm text-white text-[11px] font-semibold tracking-wider uppercase">
             #{article.article_number}
           </span>
@@ -156,7 +300,6 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             </span>
           )}
 
-          {/* Multi-photo controls */}
           {hasMultiplePhotos && (
             <>
               <button
@@ -176,7 +319,6 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                 <ChevronRight className="w-4 h-4" />
               </button>
 
-              {/* Dot indicators */}
               <div
                 className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/35 backdrop-blur-sm"
                 onClick={(e) => e.stopPropagation()}
@@ -253,7 +395,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
 
             <button
               type="button"
-              onClick={handleInquiryClick}
+              onClick={openInquiryModal}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border hover:border-accent hover:bg-accent hover:text-white text-primary text-xs font-semibold transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5" />
@@ -363,7 +505,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                 type="button"
                 onClick={() => {
                   setLightboxOpen(false);
-                  handleInquiryClick();
+                  openInquiryModal();
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors"
               >
@@ -375,19 +517,19 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
         </div>
       )}
 
-      {/* Size Selector Modal before WhatsApp Inquiry */}
+      {/* Multi-Step Customer Inquiry Modal (Size -> Details -> Email OTP -> 10% Popup & WhatsApp) */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
-          aria-labelledby={`size-modal-${article.id}`}
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full sm:max-w-sm bg-surface border border-border rounded-t-2xl sm:rounded-2xl shadow-soft p-6"
+            className="w-full sm:max-w-md bg-surface border border-border rounded-t-2xl sm:rounded-2xl shadow-soft p-6 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Header */}
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="flex items-center gap-3 min-w-0">
                 <img
@@ -399,14 +541,16 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   <span className="inline-block px-2 py-0.5 rounded bg-primary text-white text-[10px] font-semibold tracking-wider mb-1">
                     #{article.article_number}
                   </span>
-                  <h4
-                    id={`size-modal-${article.id}`}
-                    className="text-sm font-semibold text-primary leading-snug line-clamp-2"
-                  >
+                  <h4 className="text-sm font-semibold text-primary leading-snug line-clamp-2">
                     {title}
                   </h4>
                   {formattedPrice && (
-                    <p className="text-sm font-bold text-accent mt-0.5">{formattedPrice}</p>
+                    <p className="text-xs font-bold text-accent mt-0.5">
+                      {formattedPrice}
+                      {selectedSize && (
+                        <span className="text-muted font-medium"> • Size {selectedSize}</span>
+                      )}
+                    </p>
                   )}
                 </div>
               </div>
@@ -420,80 +564,294 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
               </button>
             </div>
 
-            <p className="text-xs font-semibold text-primary mb-2.5">
-              {locale === 'hi'
-                ? 'उपलब्धता कन्फर्म करने के लिए अपना साइज चुनें:'
-                : 'Select your size to confirm availability on WhatsApp:'}
-            </p>
+            {flowError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {flowError}
+              </div>
+            )}
 
-            <div className="flex flex-wrap gap-2 mb-4">
-              {article.sizes.map((size) => {
-                const active = selectedSize === size;
-                return (
+            {/* STEP 1: SELECT SIZE */}
+            {step === 'size' && (
+              <div>
+                <p className="text-xs font-semibold text-primary mb-2.5">
+                  {locale === 'hi'
+                    ? 'चरण 1: अपना साइज चुनें'
+                    : 'Step 1: Select your size'}
+                </p>
+                <div className="flex flex-wrap gap-2 mb-5">
+                  {article.sizes.map((size) => {
+                    const active = selectedSize === size;
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => setSelectedSize(size)}
+                        className={`min-w-[3.25rem] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all ${
+                          active
+                            ? 'border-accent bg-accent text-white shadow-sm'
+                            : 'border-border bg-background text-primary hover:border-accent'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
                   <button
-                    key={size}
                     type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`min-w-[3.25rem] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all ${
-                      active
-                        ? 'border-accent bg-accent text-white shadow-sm'
-                        : 'border-border bg-background text-primary hover:border-accent'
+                    onClick={() => setSelectedSize('')}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-medium transition-all ${
+                      selectedSize === ''
+                        ? 'border-primary bg-primary text-white'
+                        : 'border-border bg-background text-muted hover:text-primary'
                     }`}
                   >
-                    {size}
+                    {locale === 'hi' ? 'अनिश्चित / कोई भी' : 'Not sure / Any'}
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setSelectedSize('')}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-medium transition-all ${
-                  selectedSize === ''
-                    ? 'border-primary bg-primary text-white'
-                    : 'border-border bg-background text-muted hover:text-primary'
-                }`}
-              >
-                {locale === 'hi' ? 'अनिश्चित / कोई भी' : 'Not sure / Any'}
-              </button>
-            </div>
+                </div>
 
-            <div className="p-3 rounded-xl bg-background border border-border text-[11px] text-muted leading-relaxed mb-4">
-              <span className="font-semibold text-primary">
-                {locale === 'hi' ? 'मैसेज प्रीव्यू: ' : 'Message preview: '}
-              </span>
-              {locale === 'hi'
-                ? selectedSize
-                  ? `"नमस्ते Bombay NX, क्या आर्टिकल #${article.article_number} (${title}) साइज ${selectedSize} में उपलब्ध है?"`
-                  : `"नमस्ते Bombay NX, क्या आर्टिकल #${article.article_number} (${title}) उपलब्ध है?"`
-                : selectedSize
-                ? `"Hi Bombay NX, is Article #${article.article_number} (${title}) in Size ${selectedSize} available?"`
-                : `"Hi Bombay NX, is Article #${article.article_number} (${title}) available?"`}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlowError('');
+                    setStep('details');
+                  }}
+                  className="w-full py-3 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
+                >
+                  {locale === 'hi' ? 'आगे बढ़ें' : 'Continue to Details'}
+                </button>
+              </div>
+            )}
 
-            <a
-              href={buildWaHref(selectedSize)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setModalOpen(false)}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>
-                {locale === 'hi'
-                  ? selectedSize
-                    ? `साइज ${selectedSize} — WhatsApp पर पूछें`
-                    : 'WhatsApp पर पूछें'
-                  : selectedSize
-                  ? `Ask for Size ${selectedSize} on WhatsApp`
-                  : 'Send on WhatsApp'}
-              </span>
-            </a>
+            {/* STEP 2: CUSTOMER DETAILS */}
+            {step === 'details' && (
+              <form onSubmit={handleSendOtp} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-primary">
+                    {locale === 'hi'
+                      ? 'अपना विवरण भरें (पहली बार 10% छूट पाएं!)'
+                      : 'Your Details (Get 10% OFF on your first order!)'}
+                  </p>
+                  {hasSizes && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFlowError('');
+                        setStep('size');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-accent font-semibold hover:underline"
+                    >
+                      <ArrowLeft className="w-3 h-3" />
+                      {locale === 'hi' ? 'साइज' : 'Size'}
+                    </button>
+                  )}
+                </div>
 
-            <p className="text-[10px] text-muted text-center mt-2.5">
-              {locale === 'hi'
-                ? 'अंतिम साइज उपलब्धता WhatsApp पर कन्फर्म की जाएगी।'
-                : 'Exact size availability will be confirmed by the store on WhatsApp.'}
-            </p>
+                <div>
+                  <label className="block text-[11px] font-semibold text-primary mb-1">
+                    {locale === 'hi' ? 'पूरा नाम *' : 'Full Name *'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder={locale === 'hi' ? 'आपका नाम' : 'Enter your full name'}
+                    className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-primary mb-1">
+                    {locale === 'hi' ? 'पूरा पता *' : 'Full Address *'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder={locale === 'hi' ? 'गली, एरिया, शहर' : 'House/street, area, city'}
+                    className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-primary mb-1">
+                      {locale === 'hi' ? 'पिन कोड *' : 'PIN Code *'}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="442001"
+                      className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-primary mb-1">
+                      {locale === 'hi' ? 'ईमेल आईडी *' : 'Email ID *'}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@gmail.com"
+                      className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={sendingOtp}
+                  className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
+                >
+                  {sendingOtp ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{locale === 'hi' ? 'OTP भेजा जा रहा है...' : 'Sending OTP...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mail className="w-4 h-4" />
+                      <span>{locale === 'hi' ? 'ईमेल पर OTP भेजें' : 'Send OTP to Email'}</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {/* STEP 3: EMAIL OTP VERIFICATION */}
+            {step === 'otp' && (
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-[#F5F1EB] border border-border text-center">
+                  <ShieldCheck className="w-6 h-6 text-accent mx-auto mb-1.5" />
+                  <p className="text-xs font-semibold text-primary">
+                    {locale === 'hi' ? 'OTP भेजा गया है!' : 'OTP Sent to Your Email'}
+                  </p>
+                  <p className="text-[11px] text-muted mt-0.5 break-all">{email}</p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-primary mb-1.5 text-center">
+                    {locale === 'hi' ? '6 अंकों का OTP दर्ज करें' : 'Enter 6-Digit Verification Code'}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="• • • • • •"
+                    className="w-full px-4 py-3 rounded-xl border border-border text-center text-2xl font-bold tracking-[0.4em] text-primary focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={verifyingOtp}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
+                >
+                  {verifyingOtp ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{locale === 'hi' ? 'सत्यापित हो रहा है...' : 'Verifying...'}</span>
+                    </>
+                  ) : (
+                    <span>{locale === 'hi' ? 'OTP सत्यापित करें' : 'Verify & Continue'}</span>
+                  )}
+                </button>
+
+                <div className="flex items-center justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlowError('');
+                      setStep('details');
+                    }}
+                    className="text-muted hover:text-primary"
+                  >
+                    ← {locale === 'hi' ? 'विवरण बदलें' : 'Edit details'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sendingOtp}
+                    onClick={() => handleSendOtp()}
+                    className="text-accent font-semibold hover:underline disabled:opacity-50"
+                  >
+                    {sendingOtp
+                      ? locale === 'hi'
+                        ? 'भेज रहे हैं...'
+                        : 'Sending...'
+                      : locale === 'hi'
+                      ? 'OTP दोबारा भेजें'
+                      : 'Resend OTP'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* STEP 4: CONFIRMATION / 10% DISCOUNT POPUP + WHATSAPP */}
+            {step === 'done' && result && (
+              <div className="space-y-4 text-center">
+                {result.isNewCustomer ? (
+                  <div className="p-5 rounded-2xl bg-[#F5F1EB] border-2 border-accent">
+                    <div className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center mx-auto mb-3">
+                      <PartyPopper className="w-6 h-6" />
+                    </div>
+                    <p className="text-[11px] uppercase tracking-[0.2em] text-accent font-bold">
+                      {locale === 'hi' ? 'बधाई हो!' : 'Congratulations!'}
+                    </p>
+                    <h4 className="font-editorial text-xl sm:text-2xl font-bold text-primary mt-1 leading-snug">
+                      {locale === 'hi'
+                        ? 'आप अपने पहले ऑर्डर पर 10% छूट के पात्र हैं!'
+                        : 'You are eligible for 10% discount on your first order!'}
+                    </h4>
+                    {formattedPrice && discountedPrice && (
+                      <p className="mt-2.5 text-sm text-primary">
+                        <span className="line-through text-muted mr-2">{formattedPrice}</span>
+                        <span className="font-bold text-accent text-lg">{discountedPrice}</span>
+                      </p>
+                    )}
+                    <p className="text-[11px] text-muted mt-2">
+                      {locale === 'hi'
+                        ? 'आपका विवरण स्टोर में सुरक्षित कर लिया गया है।'
+                        : 'Your details are saved and verified with BOMBAY NX.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-2xl bg-background border border-border">
+                    <ShieldCheck className="w-9 h-9 text-accent mx-auto mb-2" />
+                    <h4 className="font-editorial text-xl font-semibold text-primary">
+                      {locale === 'hi' ? 'फिर से स्वागत है!' : 'Welcome Back!'}
+                    </h4>
+                    <p className="text-xs text-muted mt-1.5 leading-relaxed">
+                      {locale === 'hi'
+                        ? 'आपका ईमेल सत्यापित हो गया है। नीचे बटन दबाकर WhatsApp पर उपलब्धता कन्फर्म करें।'
+                        : 'Your email is verified (returning customer). Tap below to confirm availability on WhatsApp.'}
+                    </p>
+                  </div>
+                )}
+
+                <a
+                  href={buildDraftedWaHref()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setModalOpen(false)}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>
+                    {locale === 'hi' ? 'WhatsApp पर भेजें' : 'Continue to WhatsApp'}
+                  </span>
+                </a>
+              </div>
+            )}
           </div>
         </div>
       )}

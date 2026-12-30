@@ -126,3 +126,25 @@ ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS gallery_urls TEXT[] DEFAULT '{}';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS hide_quantity BOOLEAN DEFAULT FALSE;
+
+-- 7. Customer Inquiries & First-Order 10% Eligibility (Server-Only — NO anon access)
+CREATE TABLE IF NOT EXISTS customer_inquiries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  article_id TEXT,
+  article_number TEXT NOT NULL,
+  article_title TEXT NOT NULL,
+  article_price NUMERIC(10, 2),
+  size TEXT,
+  customer_name TEXT NOT NULL,
+  address TEXT NOT NULL,
+  pincode TEXT NOT NULL,
+  email TEXT NOT NULL,
+  is_new_customer BOOLEAN DEFAULT TRUE,
+  discount_percent INT DEFAULT 0,
+  is_sold BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_customer_inquiries_email ON customer_inquiries (lower(email));
+ALTER TABLE customer_inquiries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.customer_inquiries FROM anon, authenticated;
+GRANT ALL ON public.customer_inquiries TO service_role;

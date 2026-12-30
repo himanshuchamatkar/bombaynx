@@ -80,6 +80,23 @@ export interface ShopSettings {
   updated_at?: string;
 }
 
+export interface CustomerInquiry {
+  id: string;
+  article_id?: string | null;
+  article_number: string;
+  article_title: string;
+  article_price?: number | null;
+  size?: string | null;
+  customer_name: string;
+  address: string;
+  pincode: string;
+  email: string;
+  is_new_customer: boolean;
+  discount_percent: number;
+  is_sold: boolean;
+  created_at?: string;
+}
+
 export interface LocalDatabase {
   categories: Category[];
   articles: Article[];

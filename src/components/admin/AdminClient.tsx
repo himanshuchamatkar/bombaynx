@@ -25,10 +25,12 @@ import {
   ExternalLink,
   Star,
   Lock,
+  Users,
 } from 'lucide-react';
 import type {
   Article,
   Category,
+  CustomerInquiry,
   GalleryItemType,
   LocalDatabase,
   ShopSettings,
@@ -38,7 +40,7 @@ import { LogoMark } from '@/components/LogoMark';
 import { ArticleModal, CategoryModal } from './AdminModals';
 import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
 
-type Tab = 'overview' | 'articles' | 'categories' | 'gallery' | 'reviews' | 'settings';
+type Tab = 'overview' | 'articles' | 'categories' | 'customers' | 'gallery' | 'reviews' | 'settings';
 
 export function AdminClient() {
   const [authChecked, setAuthChecked] = useState(false);
@@ -96,6 +98,11 @@ export function AdminClient() {
   const [passError, setPassError] = useState('');
   const [passSaving, setPassSaving] = useState(false);
 
+  // Customer inquiries state
+  const [inquiries, setInquiries] = useState<CustomerInquiry[]>([]);
+  const [inquirySearch, setInquirySearch] = useState('');
+  const [inquiryFilter, setInquiryFilter] = useState<'all' | 'new' | 'returning' | 'sold' | 'inquiry'>('all');
+
   const galTranslate = useAutoTranslate({
     sourceText: galCapEn,
     hindiValue: galCapHi,
@@ -142,9 +149,20 @@ export function AdminClient() {
   const refreshData = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await dataService.getCatalog();
+      const token = window.localStorage.getItem('bombay_nx_admin_token');
+      const [data, inqRes] = await Promise.all([
+        dataService.getCatalog(),
+        fetch('/api/inquiries', {
+          cache: 'no-store',
+          headers: token ? { 'x-admin-token': token } : undefined,
+        }).catch(() => null),
+      ]);
       setDb(data);
       setSettingsDraft(data.shop_settings);
+      if (inqRes && inqRes.ok) {
+        const rows = (await inqRes.json()) as CustomerInquiry[];
+        setInquiries(Array.isArray(rows) ? rows : []);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
@@ -512,10 +530,63 @@ export function AdminClient() {
   const lowStockArticles = db?.articles.filter((a) => a.quantity > 0 && a.quantity <= 5) ?? [];
   const outOfStockCount = db?.articles.filter((a) => a.quantity <= 0).length ?? 0;
 
+  const filteredInquiries = useMemo(() => {
+    const q = inquirySearch.trim().toLowerCase();
+    return inquiries.filter((r) => {
+      if (inquiryFilter === 'new' && !r.is_new_customer) return false;
+      if (inquiryFilter === 'returning' && r.is_new_customer) return false;
+      if (inquiryFilter === 'sold' && !r.is_sold) return false;
+      if (inquiryFilter === 'inquiry' && r.is_sold) return false;
+      if (!q) return true;
+      return (
+        r.customer_name.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        r.article_number.toLowerCase().includes(q) ||
+        r.pincode.toLowerCase().includes(q)
+      );
+    });
+  }, [inquiries, inquirySearch, inquiryFilter]);
+
+  const toggleInquirySold = async (row: CustomerInquiry) => {
+    const nextSold = !row.is_sold;
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    try {
+      const res = await fetch(`/api/inquiries/${row.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-admin-token': token } : {}),
+        },
+        body: JSON.stringify({ is_sold: nextSold }),
+      });
+      if (!res.ok) throw new Error('Failed to update status');
+      setInquiries((prev) =>
+        prev.map((item) => (item.id === row.id ? { ...item, is_sold: nextSold } : item))
+      );
+      showToast(`${row.customer_name} marked as ${nextSold ? 'Sold' : 'Just Inquiry'}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Update failed');
+    }
+  };
+
+  const deleteInquiry = async (row: CustomerInquiry) => {
+    if (!window.confirm(`Delete inquiry from ${row.customer_name} (#${row.article_number})?`)) return;
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    const res = await fetch(`/api/inquiries/${row.id}`, {
+      method: 'DELETE',
+      headers: token ? { 'x-admin-token': token } : undefined,
+    });
+    if (res.ok) {
+      setInquiries((prev) => prev.filter((item) => item.id !== row.id));
+      showToast('Deleted inquiry');
+    }
+  };
+
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'articles', label: 'Articles & Stock', icon: Shirt },
     { id: 'categories', label: 'Categories', icon: FolderKanban },
+    { id: 'customers', label: `Customers (${inquiries.length})`, icon: Users },
     { id: 'gallery', label: 'Gallery', icon: ImageIcon },
     { id: 'reviews', label: 'Reviews', icon: MessageSquareQuote },
     { id: 'settings', label: 'Shop Settings', icon: Settings },
@@ -958,6 +1029,177 @@ export function AdminClient() {
                           </div>
                         </div>
                       ))}
+                  </div>
+                </div>
+              )}
+
+              {/* CUSTOMERS & INQUIRIES TAB */}
+              {activeTab === 'customers' && (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-muted uppercase tracking-wider font-medium">Total Inquiries</p>
+                      <p className="font-editorial text-3xl font-semibold text-primary mt-2">{inquiries.length}</p>
+                    </div>
+                    <div className="bg-surface border border-accent/40 rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-accent uppercase tracking-wider font-medium">New (10% OFF)</p>
+                      <p className="font-editorial text-3xl font-semibold text-accent mt-2">
+                        {inquiries.filter((r) => r.is_new_customer).length}
+                      </p>
+                    </div>
+                    <div className="bg-surface border border-emerald-200 rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-emerald-700 uppercase tracking-wider font-medium">Sold</p>
+                      <p className="font-editorial text-3xl font-semibold text-emerald-700 mt-2">
+                        {inquiries.filter((r) => r.is_sold).length}
+                      </p>
+                    </div>
+                    <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+                      <p className="text-xs text-muted uppercase tracking-wider font-medium">Just Inquiry</p>
+                      <p className="font-editorial text-3xl font-semibold text-primary mt-2">
+                        {inquiries.filter((r) => !r.is_sold).length}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {([
+                        { id: 'all', label: 'All' },
+                        { id: 'new', label: 'New (10%)' },
+                        { id: 'returning', label: 'Returning' },
+                        { id: 'sold', label: 'Sold' },
+                        { id: 'inquiry', label: 'Just Inquiry' },
+                      ] as const).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setInquiryFilter(f.id)}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                            inquiryFilter === f.id
+                              ? 'bg-accent text-white'
+                              : 'bg-surface border border-border text-primary hover:border-accent'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative w-full md:w-72">
+                      <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={inquirySearch}
+                        onChange={(e) => setInquirySearch(e.target.value)}
+                        placeholder="Search name, email, article #, PIN..."
+                        className="w-full pl-9 pr-3 py-2 rounded-full border border-border bg-surface text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
+                    {filteredInquiries.length === 0 ? (
+                      <div className="p-12 text-center text-sm text-muted">
+                        No verified customer inquiries yet. When shoppers verify their email via &ldquo;Ask on WhatsApp&rdquo;, they&apos;ll appear here!
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[820px]">
+                          <thead>
+                            <tr className="bg-background border-b border-border text-[11px] uppercase tracking-wider text-muted">
+                              <th className="py-3 px-4">Customer</th>
+                              <th className="py-3 px-4">Address &amp; PIN</th>
+                              <th className="py-3 px-4">Article &amp; Size</th>
+                              <th className="py-3 px-4">Type</th>
+                              <th className="py-3 px-4">Status (Sold / Inquiry)</th>
+                              <th className="py-3 px-4 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border text-sm">
+                            {filteredInquiries.map((row) => (
+                              <tr key={row.id} className="hover:bg-background/60">
+                                <td className="py-3.5 px-4">
+                                  <p className="font-semibold text-primary">{row.customer_name}</p>
+                                  <p className="text-xs text-muted">{row.email}</p>
+                                  {row.created_at && (
+                                    <p className="text-[10px] text-muted mt-0.5">
+                                      {new Date(row.created_at).toLocaleString('en-IN', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4 text-xs text-primary/90 max-w-[220px]">
+                                  <p className="line-clamp-2">{row.address}</p>
+                                  <span className="inline-block mt-1 px-2 py-0.5 rounded bg-background border border-border text-[10px] font-semibold">
+                                    PIN: {row.pincode}
+                                  </span>
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  <span className="inline-block px-2 py-0.5 rounded bg-primary text-white text-[10px] font-semibold tracking-wider mb-1">
+                                    #{row.article_number}
+                                  </span>
+                                  <p className="text-xs font-medium text-primary line-clamp-1">
+                                    {row.article_title}
+                                  </p>
+                                  <p className="text-[11px] text-muted mt-0.5">
+                                    Size: <span className="font-semibold text-primary">{row.size || 'Any'}</span>
+                                    {typeof row.article_price === 'number' && row.article_price > 0 && (
+                                      <span className="ml-2 text-accent font-semibold">
+                                        ₹{Number(row.article_price).toLocaleString('en-IN')}
+                                      </span>
+                                    )}
+                                  </p>
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  {row.is_new_customer ? (
+                                    <span className="inline-flex px-2.5 py-1 rounded-full bg-[#F5EFE9] border border-accent/40 text-accent text-[11px] font-semibold whitespace-nowrap">
+                                      New • 10% OFF
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex px-2.5 py-1 rounded-full bg-background border border-border text-muted text-[11px] font-medium whitespace-nowrap">
+                                      Returning
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={row.is_sold}
+                                      onChange={() => toggleInquirySold(row)}
+                                      className="w-4 h-4 rounded border-border text-emerald-600 focus:ring-emerald-500"
+                                    />
+                                    <span
+                                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                        row.is_sold
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                      }`}
+                                    >
+                                      {row.is_sold ? 'Sold' : 'Just Inquiry'}
+                                    </span>
+                                  </label>
+                                </td>
+                                <td className="py-3.5 px-4 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteInquiry(row)}
+                                    className="p-2 rounded-lg border border-border hover:border-rose-300 text-rose-600"
+                                    aria-label="Delete inquiry"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
