@@ -440,6 +440,58 @@ export function AdminClient() {
     });
   }, [db, articleSearch, articleCatFilter]);
 
+  const filteredInquiries = useMemo(() => {
+    const q = inquirySearch.trim().toLowerCase();
+    return inquiries.filter((r) => {
+      if (inquiryFilter === 'new' && !r.is_new_customer) return false;
+      if (inquiryFilter === 'returning' && r.is_new_customer) return false;
+      if (inquiryFilter === 'sold' && !r.is_sold) return false;
+      if (inquiryFilter === 'inquiry' && r.is_sold) return false;
+      if (!q) return true;
+      return (
+        r.customer_name.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        r.article_number.toLowerCase().includes(q) ||
+        r.pincode.toLowerCase().includes(q)
+      );
+    });
+  }, [inquiries, inquirySearch, inquiryFilter]);
+
+  const toggleInquirySold = async (row: CustomerInquiry) => {
+    const nextSold = !row.is_sold;
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    try {
+      const res = await fetch(`/api/inquiries/${row.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-admin-token': token } : {}),
+        },
+        body: JSON.stringify({ is_sold: nextSold }),
+      });
+      if (!res.ok) throw new Error('Failed to update status');
+      setInquiries((prev) =>
+        prev.map((item) => (item.id === row.id ? { ...item, is_sold: nextSold } : item))
+      );
+      showToast(`${row.customer_name} marked as ${nextSold ? 'Sold' : 'Just Inquiry'}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Update failed');
+    }
+  };
+
+  const deleteInquiry = async (row: CustomerInquiry) => {
+    if (!window.confirm(`Delete inquiry from ${row.customer_name} (#${row.article_number})?`)) return;
+    const token = window.localStorage.getItem('bombay_nx_admin_token');
+    const res = await fetch(`/api/inquiries/${row.id}`, {
+      method: 'DELETE',
+      headers: token ? { 'x-admin-token': token } : undefined,
+    });
+    if (res.ok) {
+      setInquiries((prev) => prev.filter((item) => item.id !== row.id));
+      showToast('Deleted inquiry');
+    }
+  };
+
   if (!authChecked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-muted text-sm">
@@ -529,58 +581,6 @@ export function AdminClient() {
   const activeArticles = db?.articles.filter((a) => a.is_active).length ?? 0;
   const lowStockArticles = db?.articles.filter((a) => a.quantity > 0 && a.quantity <= 5) ?? [];
   const outOfStockCount = db?.articles.filter((a) => a.quantity <= 0).length ?? 0;
-
-  const filteredInquiries = useMemo(() => {
-    const q = inquirySearch.trim().toLowerCase();
-    return inquiries.filter((r) => {
-      if (inquiryFilter === 'new' && !r.is_new_customer) return false;
-      if (inquiryFilter === 'returning' && r.is_new_customer) return false;
-      if (inquiryFilter === 'sold' && !r.is_sold) return false;
-      if (inquiryFilter === 'inquiry' && r.is_sold) return false;
-      if (!q) return true;
-      return (
-        r.customer_name.toLowerCase().includes(q) ||
-        r.email.toLowerCase().includes(q) ||
-        r.article_number.toLowerCase().includes(q) ||
-        r.pincode.toLowerCase().includes(q)
-      );
-    });
-  }, [inquiries, inquirySearch, inquiryFilter]);
-
-  const toggleInquirySold = async (row: CustomerInquiry) => {
-    const nextSold = !row.is_sold;
-    const token = window.localStorage.getItem('bombay_nx_admin_token');
-    try {
-      const res = await fetch(`/api/inquiries/${row.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'x-admin-token': token } : {}),
-        },
-        body: JSON.stringify({ is_sold: nextSold }),
-      });
-      if (!res.ok) throw new Error('Failed to update status');
-      setInquiries((prev) =>
-        prev.map((item) => (item.id === row.id ? { ...item, is_sold: nextSold } : item))
-      );
-      showToast(`${row.customer_name} marked as ${nextSold ? 'Sold' : 'Just Inquiry'}`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Update failed');
-    }
-  };
-
-  const deleteInquiry = async (row: CustomerInquiry) => {
-    if (!window.confirm(`Delete inquiry from ${row.customer_name} (#${row.article_number})?`)) return;
-    const token = window.localStorage.getItem('bombay_nx_admin_token');
-    const res = await fetch(`/api/inquiries/${row.id}`, {
-      method: 'DELETE',
-      headers: token ? { 'x-admin-token': token } : undefined,
-    });
-    if (res.ok) {
-      setInquiries((prev) => prev.filter((item) => item.id !== row.id));
-      showToast('Deleted inquiry');
-    }
-  };
 
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
