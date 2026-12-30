@@ -271,6 +271,31 @@ export function AdminClient() {
     }
   };
 
+  const updateInlinePrice = async (article: Article, rawVal: string) => {
+    const trimmed = rawVal.trim();
+    const nextPrice = trimmed === '' ? null : Math.max(0, Math.round(Number(trimmed)));
+    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) return;
+    if ((article.price ?? null) === nextPrice) return;
+    try {
+      const updated = await dataService.updateArticle(article.id, { price: nextPrice });
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              articles: prev.articles.map((a) => (a.id === article.id ? updated : a)),
+            }
+          : prev
+      );
+      showToast(
+        nextPrice === null
+          ? `#${article.article_number} price cleared`
+          : `#${article.article_number} price set to ₹${nextPrice.toLocaleString('en-IN')}`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update price');
+    }
+  };
+
   // Stock quick +/- updater
   const adjustStock = async (article: Article, delta: number) => {
     const nextQty = Math.max(0, article.quantity + delta);
@@ -806,17 +831,14 @@ export function AdminClient() {
                     </button>
                   </div>
 
-                  <p className="text-xs text-muted bg-[#F5F1EB] border border-border rounded-xl px-4 py-2.5">
-                    Tick <strong className="text-primary">Sold / Delivered</strong> once a customer&apos;s first order is completed. After that, the same email automatically becomes <strong className="text-primary">Returning</strong> and won&apos;t receive the 10% first-order discount again.
-                  </p>
-
                   <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse min-w-[700px]">
+                      <table className="w-full text-left border-collapse min-w-[780px]">
                         <thead>
                           <tr className="bg-background border-b border-border text-[11px] uppercase tracking-wider text-muted">
                             <th className="py-3 px-4">Article</th>
                             <th className="py-3 px-4">Category</th>
+                            <th className="py-3 px-4">Price (₹)</th>
                             <th className="py-3 px-4">Sizes</th>
                             <th className="py-3 px-4">Quick Stock</th>
                             <th className="py-3 px-4">Status</th>
@@ -855,6 +877,29 @@ export function AdminClient() {
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-xs text-muted">{categoryName(art.category_id)}</td>
+                              <td className="py-3 px-4">
+                                <div className="relative w-28">
+                                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted font-semibold">
+                                    ₹
+                                  </span>
+                                  <input
+                                    key={`${art.id}-${art.price ?? ''}`}
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    defaultValue={art.price ?? ''}
+                                    placeholder="Set price"
+                                    onBlur={(e) => updateInlinePrice(art, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-border bg-surface text-xs font-semibold text-primary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                                    aria-label={`Price for ${art.article_number}`}
+                                  />
+                                </div>
+                              </td>
                               <td className="py-3 px-4 text-xs text-primary">{art.sizes.join(', ')}</td>
                               <td className="py-3 px-4">
                                 <div className="inline-flex items-center gap-1.5">
@@ -1163,9 +1208,13 @@ export function AdminClient() {
                                   </p>
                                 </td>
                                 <td className="py-3.5 px-4">
-                                  {row.is_new_customer ? (
+                                  {row.is_new_customer && row.discount_percent > 0 ? (
                                     <span className="inline-flex px-2.5 py-1 rounded-full bg-[#F5EFE9] border border-accent/40 text-accent text-[11px] font-semibold whitespace-nowrap">
-                                      New • 10% OFF
+                                      New • {row.discount_percent}% OFF
+                                    </span>
+                                  ) : row.is_new_customer ? (
+                                    <span className="inline-flex px-2.5 py-1 rounded-full bg-[#F5EFE9] border border-border text-primary text-[11px] font-semibold whitespace-nowrap">
+                                      New Customer
                                     </span>
                                   ) : (
                                     <span className="inline-flex px-2.5 py-1 rounded-full bg-background border border-border text-muted text-[11px] font-medium whitespace-nowrap">
@@ -1725,6 +1774,68 @@ export function AdminClient() {
                         }
                         className="w-full px-3.5 py-2 rounded-xl border border-border text-sm"
                       />
+                    </div>
+                  </div>
+
+                  {/* First-Purchase Discount Settings */}
+                  <div className="rounded-2xl border border-accent/40 bg-[#F5F1EB] p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-primary">
+                          First-Purchase Discount (New Customers)
+                        </h3>
+                        <p className="text-xs text-muted mt-0.5">
+                          Control the discount shown to first-time verified customers (until their order is marked Sold / Delivered).
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 cursor-pointer select-none bg-surface border border-border px-3.5 py-2 rounded-full">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.first_order_discount_enabled ?? true}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              first_order_discount_enabled: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded border-border text-accent focus:ring-accent"
+                        />
+                        <span className="text-xs font-semibold text-primary">
+                          {(settingsDraft.first_order_discount_enabled ?? true) ? 'Enabled (ON)' : 'Disabled (OFF)'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="w-40">
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Discount (%)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          disabled={!(settingsDraft.first_order_discount_enabled ?? true)}
+                          value={settingsDraft.first_order_discount_percent ?? 10}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              first_order_discount_percent: Math.min(
+                                100,
+                                Math.max(0, Number(e.target.value) || 0)
+                              ),
+                            })
+                          }
+                          className="w-full px-3.5 py-2 rounded-xl border border-border bg-surface text-sm font-bold text-primary disabled:opacity-50"
+                        />
+                      </div>
+                      <p className="text-xs text-primary/80 pt-5">
+                        {(settingsDraft.first_order_discount_enabled ?? true) &&
+                        (settingsDraft.first_order_discount_percent ?? 10) > 0
+                          ? `New customers will see "${settingsDraft.first_order_discount_percent ?? 10}% OFF on your first order!"`
+                          : 'First-purchase discount is currently turned OFF.'}
+                      </p>
                     </div>
                   </div>
 

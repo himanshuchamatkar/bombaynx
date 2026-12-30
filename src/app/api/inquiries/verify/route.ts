@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { normalizeEmail, verifyOtpToken } from '@/lib/otp';
-import { makeId } from '@/lib/local-store';
+import { makeId, readLocalDb } from '@/lib/local-store';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase';
-import type { CustomerInquiry } from '@/lib/types';
+import type { CustomerInquiry, ShopSettings } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,12 +56,28 @@ export async function POST(req: NextRequest) {
 
   if (isSupabaseConfigured()) {
     try {
-      // Customer stays eligible for 10% first-order discount until they have a Sold/Delivered order
+      // Read live first-order discount config from shop_settings
+      let discountEnabled = true;
+      let configuredPct = 10;
+      try {
+        const sRows = await supabaseAdmin<ShopSettings[]>('shop_settings?id=eq.1');
+        const s = sRows?.[0];
+        if (s && s.first_order_discount_enabled !== undefined) {
+          discountEnabled = Boolean(s.first_order_discount_enabled);
+        }
+        if (s && typeof s.first_order_discount_percent === 'number') {
+          configuredPct = Math.min(100, Math.max(0, Math.round(s.first_order_discount_percent)));
+        }
+      } catch {
+        // Fallback to defaults if columns aren't added yet
+      }
+
+      // Customer stays eligible until they have a Sold/Delivered order
       const priorSold = await supabaseAdmin<{ id: string }[]>(
         `customer_inquiries?email=ilike.${encodeURIComponent(email)}&is_sold=eq.true&select=id`
       );
       const isNewCustomer = !priorSold || priorSold.length === 0;
-      const discountPercent = isNewCustomer ? 10 : 0;
+      const discountPercent = isNewCustomer && discountEnabled ? configuredPct : 0;
 
       const [saved] = await supabaseAdmin<CustomerInquiry[]>('customer_inquiries', {
         method: 'POST',
@@ -109,7 +125,13 @@ export async function POST(req: NextRequest) {
   const all = readLocalInquiries();
   const prevSoldCount = all.filter((r) => normalizeEmail(r.email) === email && r.is_sold).length;
   const isNewCustomer = prevSoldCount === 0;
-  const discountPercent = isNewCustomer ? 10 : 0;
+  const localSettings = readLocalDb().shop_settings;
+  const discountEnabled = localSettings.first_order_discount_enabled ?? true;
+  const configuredPct = Math.min(
+    100,
+    Math.max(0, Math.round(localSettings.first_order_discount_percent ?? 10))
+  );
+  const discountPercent = isNewCustomer && discountEnabled ? configuredPct : 0;
   const saved: CustomerInquiry = {
     id: makeId('inq'),
     article_id: body.articleId || null,

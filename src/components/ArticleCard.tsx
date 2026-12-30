@@ -114,13 +114,21 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
       ? 'bg-amber-50 text-amber-700 border-amber-200'
       : 'bg-rose-50 text-rose-700 border-rose-200';
 
+  const shopDiscountEnabled = settings.first_order_discount_enabled ?? true;
+  const shopDiscountPct = Math.min(
+    100,
+    Math.max(0, Math.round(settings.first_order_discount_percent ?? 10))
+  );
+  const activeOfferPct = result?.isNewCustomer ? result.discountPercent : 0;
+
   const hasPrice = typeof article.price === 'number' && article.price > 0;
   const formattedPrice = hasPrice
     ? `₹${Number(article.price).toLocaleString('en-IN')}`
     : null;
-  const discountedPrice = hasPrice
-    ? `₹${Math.round(Number(article.price) * 0.9).toLocaleString('en-IN')}`
-    : null;
+  const discountedPrice =
+    hasPrice && activeOfferPct > 0
+      ? `₹${Math.round(Number(article.price) * (1 - activeOfferPct / 100)).toLocaleString('en-IN')}`
+      : null;
 
   const statusText = article.hide_quantity
     ? status === 'out_of_stock'
@@ -139,19 +147,34 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   const buildDraftedWaHref = () => {
     const cleanSize = selectedSize.trim() || 'Not specified';
     const isNew = result?.isNewCustomer ?? false;
-    const customerTag = isNew
-      ? 'NEW CUSTOMER (Eligible for 10% First-Order Discount)'
-      : 'Returning Customer';
+    const customerTag =
+      isNew && activeOfferPct > 0
+        ? `NEW CUSTOMER (Eligible for ${activeOfferPct}% First-Order Discount)`
+        : isNew
+        ? 'NEW CUSTOMER'
+        : 'Returning Customer';
 
     const lines =
       locale === 'hi'
         ? [
             `नमस्ते BOMBAY NX,`,
             `आर्टिकल: #${article.article_number} (${title})`,
-            formattedPrice ? `कीमत: ${formattedPrice}${isNew && discountedPrice ? ` (10% छूट के बाद: ${discountedPrice})` : ''}` : null,
+            formattedPrice
+              ? `कीमत: ${formattedPrice}${
+                  isNew && activeOfferPct > 0 && discountedPrice
+                    ? ` (${activeOfferPct}% छूट के बाद: ${discountedPrice})`
+                    : ''
+                }`
+              : null,
             `साइज: ${cleanSize}`,
             ``,
-            `ग्राहक स्थिति: ${isNew ? 'नया ग्राहक (10% प्रथम ऑर्डर छूट के पात्र)' : 'पुराना ग्राहक'}`,
+            `ग्राहक स्थिति: ${
+              isNew && activeOfferPct > 0
+                ? `नया ग्राहक (${activeOfferPct}% प्रथम ऑर्डर छूट के पात्र)`
+                : isNew
+                ? 'नया ग्राहक'
+                : 'पुराना ग्राहक'
+            }`,
             `नाम: ${customerName.trim()}`,
             `ईमेल: ${email.trim()}`,
             `पता: ${address.trim()}`,
@@ -160,7 +183,13 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
         : [
             `Hi BOMBAY NX,`,
             `Article: #${article.article_number} (${title})`,
-            formattedPrice ? `Price: ${formattedPrice}${isNew && discountedPrice ? ` (After 10% OFF: ${discountedPrice})` : ''}` : null,
+            formattedPrice
+              ? `Price: ${formattedPrice}${
+                  isNew && activeOfferPct > 0 && discountedPrice
+                    ? ` (After ${activeOfferPct}% OFF: ${discountedPrice})`
+                    : ''
+                }`
+              : null,
             `Size: ${cleanSize}`,
             ``,
             `Customer Type: ${customerTag}`,
@@ -633,9 +662,13 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
               <form onSubmit={handleSendOtp} className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-primary">
-                    {locale === 'hi'
-                      ? 'अपना विवरण भरें (पहली बार 10% छूट पाएं!)'
-                      : 'Your Details (Get 10% OFF on your first order!)'}
+                    {shopDiscountEnabled && shopDiscountPct > 0
+                      ? locale === 'hi'
+                        ? `अपना विवरण भरें (पहले ऑर्डर पर ${shopDiscountPct}% छूट पाएं!)`
+                        : `Your Details (Get ${shopDiscountPct}% OFF on your first order!)`
+                      : locale === 'hi'
+                      ? 'अपना विवरण भरें'
+                      : 'Enter Your Details'}
                   </p>
                   {hasSizes && (
                     <button
@@ -805,7 +838,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             {/* STEP 4: CONFIRMATION / 10% DISCOUNT POPUP + WHATSAPP */}
             {step === 'done' && result && (
               <div className="space-y-4 text-center">
-                {result.isNewCustomer ? (
+                {result.isNewCustomer && result.discountPercent > 0 ? (
                   <div className="p-5 rounded-2xl bg-[#F5F1EB] border-2 border-accent">
                     <div className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center mx-auto mb-3">
                       <PartyPopper className="w-6 h-6" />
@@ -815,8 +848,8 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                     </p>
                     <h4 className="font-editorial text-xl sm:text-2xl font-bold text-primary mt-1 leading-snug">
                       {locale === 'hi'
-                        ? 'आप अपने पहले ऑर्डर पर 10% छूट के पात्र हैं!'
-                        : 'You are eligible for 10% discount on your first order!'}
+                        ? `आप अपने पहले ऑर्डर पर ${result.discountPercent}% छूट के पात्र हैं!`
+                        : `You are eligible for ${result.discountPercent}% discount on your first order!`}
                     </h4>
                     {formattedPrice && discountedPrice && (
                       <p className="mt-2.5 text-sm text-primary">
@@ -834,10 +867,20 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   <div className="p-5 rounded-2xl bg-background border border-border">
                     <ShieldCheck className="w-9 h-9 text-accent mx-auto mb-2" />
                     <h4 className="font-editorial text-xl font-semibold text-primary">
-                      {locale === 'hi' ? 'फिर से स्वागत है!' : 'Welcome Back!'}
+                      {result.isNewCustomer
+                        ? locale === 'hi'
+                          ? 'ईमेल सत्यापित!'
+                          : 'Email Verified!'
+                        : locale === 'hi'
+                        ? 'फिर से स्वागत है!'
+                        : 'Welcome Back!'}
                     </h4>
                     <p className="text-xs text-muted mt-1.5 leading-relaxed">
-                      {locale === 'hi'
+                      {result.isNewCustomer
+                        ? locale === 'hi'
+                          ? 'आपका ईमेल सत्यापित हो गया है। नीचे बटन दबाकर WhatsApp पर उपलब्धता कन्फर्म करें।'
+                          : 'Your email is verified. Tap below to confirm availability on WhatsApp.'
+                        : locale === 'hi'
                         ? 'आपका ईमेल सत्यापित हो गया है। नीचे बटन दबाकर WhatsApp पर उपलब्धता कन्फर्म करें।'
                         : 'Your email is verified (returning customer). Tap below to confirm availability on WhatsApp.'}
                     </p>

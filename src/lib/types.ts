@@ -77,6 +77,8 @@ export interface ShopSettings {
   hero_mobile_media_type?: 'image' | 'video';
   store_hours_en: string;
   store_hours_hi: string;
+  first_order_discount_enabled?: boolean;
+  first_order_discount_percent?: number;
   updated_at?: string;
 }
 

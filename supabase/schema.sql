@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   hero_mobile_media_type TEXT CHECK (hero_mobile_media_type IN ('image', 'video')) DEFAULT 'image',
   store_hours_en TEXT DEFAULT '10:30 AM – 9:30 PM (Open All Days)',
   store_hours_hi TEXT DEFAULT 'सुबह 10:30 – रात 9:30 (प्रतिदिन खुला)',
+  first_order_discount_enabled BOOLEAN DEFAULT TRUE,
+  first_order_discount_percent INT DEFAULT 10,
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -126,6 +128,8 @@ ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS gallery_urls TEXT[] DEFAULT '{}';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS hide_quantity BOOLEAN DEFAULT FALSE;
+ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_percent INT DEFAULT 10;
 
 -- 7. Customer Inquiries & First-Order 10% Eligibility (Server-Only — NO anon access)
 CREATE TABLE IF NOT EXISTS customer_inquiries (

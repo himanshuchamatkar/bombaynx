@@ -121,7 +121,7 @@ export async function sendOtpEmail(params: {
     from: `"BOMBAY NX Wardha" <${smtpEmail}>`,
     to: params.to,
     subject: `${params.otp} is your BOMBAY NX Verification OTP`,
-    text: `Hello ${safeName},\n\nYour OTP for inquiring about Article #${params.articleNumber} (${params.articleTitle})${sizeLine} is:\n\n${params.otp}\n\nThis code is valid for 10 minutes.\nFirst-time customers verified with us are eligible for a 10% discount on their first order!\n\n— BOMBAY NX, Bade Chowk, Main Road, Wardha`,
+    text: `Hello ${safeName},\n\nYour OTP for inquiring about Article #${params.articleNumber} (${params.articleTitle})${sizeLine} is:\n\n${params.otp}\n\nThis code is valid for 10 minutes.\n\n— BOMBAY NX, Bade Chowk, Main Road, Wardha`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; background: #FAFAFA; padding: 28px; border: 1px solid #E5E7EB; border-radius: 16px;">
         <div style="text-align: center; margin-bottom: 20px;">
@@ -139,9 +139,6 @@ export async function sendOtpEmail(params: {
             ${params.otp}
           </div>
           <p style="margin: 0; font-size: 12px; color: #6B7280;">Valid for <strong>10 minutes</strong>. Do not share this code with anyone.</p>
-          <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #E5E7EB; font-size: 12px; color: #8C6A4A; font-weight: 600;">
-            First-time customers enjoy 10% OFF their first order!
-          </div>
         </div>
         <p style="margin: 18px 0 0; text-align: center; font-size: 11px; color: #6B7280;">
           Bade Chowk, Main Road, Wardha, Maharashtra - 442001

@@ -484,5 +484,7 @@ export const SEED_DATABASE: LocalDatabase = {
     hero_media_type: 'image',
     store_hours_en: '10:30 AM – 9:30 PM (Open All Days)',
     store_hours_hi: 'सुबह 10:30 – रात 9:30 (प्रतिदिन खुला)',
+    first_order_discount_enabled: true,
+    first_order_discount_percent: 10,
   },
 };
