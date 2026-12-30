@@ -56,11 +56,11 @@ export async function POST(req: NextRequest) {
 
   if (isSupabaseConfigured()) {
     try {
-      // Check if this email has ever been verified before
-      const existing = await supabaseAdmin<{ id: string }[]>(
-        `customer_inquiries?email=ilike.${encodeURIComponent(email)}&select=id`
+      // Customer stays eligible for 10% first-order discount until they have a Sold/Delivered order
+      const priorSold = await supabaseAdmin<{ id: string }[]>(
+        `customer_inquiries?email=ilike.${encodeURIComponent(email)}&is_sold=eq.true&select=id`
       );
-      const isNewCustomer = !existing || existing.length === 0;
+      const isNewCustomer = !priorSold || priorSold.length === 0;
       const discountPercent = isNewCustomer ? 10 : 0;
 
       const [saved] = await supabaseAdmin<CustomerInquiry[]>('customer_inquiries', {
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
           inquiry: saved,
           isNewCustomer,
           discountPercent,
-          previousCount: existing?.length ?? 0,
+          previousCount: priorSold?.length ?? 0,
         },
         { status: 201 }
       );
@@ -107,8 +107,8 @@ export async function POST(req: NextRequest) {
   }
 
   const all = readLocalInquiries();
-  const prevCount = all.filter((r) => normalizeEmail(r.email) === email).length;
-  const isNewCustomer = prevCount === 0;
+  const prevSoldCount = all.filter((r) => normalizeEmail(r.email) === email && r.is_sold).length;
+  const isNewCustomer = prevSoldCount === 0;
   const discountPercent = isNewCustomer ? 10 : 0;
   const saved: CustomerInquiry = {
     id: makeId('inq'),
@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
       inquiry: saved,
       isNewCustomer,
       discountPercent,
-      previousCount: prevCount,
+      previousCount: prevSoldCount,
     },
     { status: 201 }
   );

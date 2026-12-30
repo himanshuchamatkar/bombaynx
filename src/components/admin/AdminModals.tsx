@@ -456,7 +456,7 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
                 onChange={(e) => setHideQuantity(e.target.checked)}
                 className="rounded border-border text-accent focus:ring-accent"
               />
-              <span>Hide stock quantity on website</span>
+              <span>Hide stock status &amp; quantity on website</span>
             </label>
           </div>
 

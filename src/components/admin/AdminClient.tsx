@@ -473,7 +473,7 @@ export function AdminClient() {
       setInquiries((prev) =>
         prev.map((item) => (item.id === row.id ? { ...item, is_sold: nextSold } : item))
       );
-      showToast(`${row.customer_name} marked as ${nextSold ? 'Sold' : 'Just Inquiry'}`);
+      showToast(`${row.customer_name} marked as ${nextSold ? 'Sold / Delivered' : 'Just Inquiry'}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Update failed');
     }
@@ -806,6 +806,10 @@ export function AdminClient() {
                     </button>
                   </div>
 
+                  <p className="text-xs text-muted bg-[#F5F1EB] border border-border rounded-xl px-4 py-2.5">
+                    Tick <strong className="text-primary">Sold / Delivered</strong> once a customer&apos;s first order is completed. After that, the same email automatically becomes <strong className="text-primary">Returning</strong> and won&apos;t receive the 10% first-order discount again.
+                  </p>
+
                   <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse min-w-[700px]">
@@ -1048,7 +1052,7 @@ export function AdminClient() {
                       </p>
                     </div>
                     <div className="bg-surface border border-emerald-200 rounded-2xl p-5 shadow-card">
-                      <p className="text-xs text-emerald-700 uppercase tracking-wider font-medium">Sold</p>
+                      <p className="text-xs text-emerald-700 uppercase tracking-wider font-medium">Sold / Delivered</p>
                       <p className="font-editorial text-3xl font-semibold text-emerald-700 mt-2">
                         {inquiries.filter((r) => r.is_sold).length}
                       </p>
@@ -1096,6 +1100,10 @@ export function AdminClient() {
                       />
                     </div>
                   </div>
+
+                  <p className="text-xs text-muted bg-[#F5F1EB] border border-border rounded-xl px-4 py-2.5">
+                    Tick <strong className="text-primary">Sold / Delivered</strong> once a customer&apos;s first order is completed. After that, the same email automatically becomes <strong className="text-primary">Returning</strong> and won&apos;t receive the 10% first-order discount again.
+                  </p>
 
                   <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
                     {filteredInquiries.length === 0 ? (
@@ -1180,7 +1188,7 @@ export function AdminClient() {
                                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                                       }`}
                                     >
-                                      {row.is_sold ? 'Sold' : 'Just Inquiry'}
+                                      {row.is_sold ? 'Sold / Delivered' : 'Just Inquiry'}
                                     </span>
                                   </label>
                                 </td>

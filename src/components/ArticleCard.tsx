@@ -387,11 +387,13 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
           )}
 
           <div className="mt-auto pt-4 flex flex-col gap-2.5">
-            <span
-              className={`inline-flex items-center self-start px-2.5 py-1 rounded-full border text-[11px] font-medium ${badgeStyle}`}
-            >
-              {statusText}
-            </span>
+            {!article.hide_quantity && (
+              <span
+                className={`inline-flex items-center self-start px-2.5 py-1 rounded-full border text-[11px] font-medium ${badgeStyle}`}
+              >
+                {statusText}
+              </span>
+            )}
 
             <button
               type="button"
@@ -498,7 +500,11 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   <span className="font-bold text-primary text-sm">{formattedPrice}</span>
                 )}
                 <span>
-                  {hasMultiplePhotos ? `${safeIdx + 1} / ${photos.length} photos` : statusText}
+                  {hasMultiplePhotos
+                    ? `${safeIdx + 1} / ${photos.length} photos`
+                    : !article.hide_quantity
+                    ? statusText
+                    : ''}
                 </span>
               </div>
               <button
