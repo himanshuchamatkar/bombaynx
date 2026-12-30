@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Truck, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { getStockStatus, type Article, type ShopSettings } from '@/lib/types';
 
@@ -88,12 +88,22 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
       ? 'bg-amber-50 text-amber-700 border-amber-200'
       : 'bg-rose-50 text-rose-700 border-rose-200';
 
-  const statusText =
-    status === 'in_stock'
-      ? `${t.collections.inStockLabel}: ${article.quantity} ${t.collections.pcs}`
+  const hasPrice = typeof article.price === 'number' && article.price > 0;
+  const formattedPrice = hasPrice
+    ? `₹${Number(article.price).toLocaleString('en-IN')}`
+    : null;
+
+  const statusText = article.hide_quantity
+    ? status === 'out_of_stock'
+      ? t.collections.outOfStockLabel
       : status === 'low_stock'
-      ? `${t.collections.lowStockLabel}: ${article.quantity} ${t.collections.pcs}`
-      : t.collections.outOfStockLabel;
+      ? t.collections.lowStockLabel
+      : t.collections.inStockLabel
+    : status === 'in_stock'
+    ? `${t.collections.inStockLabel}: ${article.quantity} ${t.collections.pcs}`
+    : status === 'low_stock'
+    ? `${t.collections.lowStockLabel}: ${article.quantity} ${t.collections.pcs}`
+    : t.collections.outOfStockLabel;
 
   const waNumber = (settings.whatsapp_number || `91${settings.phone_primary}`).replace(/\D/g, '');
 
@@ -205,6 +215,12 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             {title}
           </h3>
 
+          {formattedPrice && (
+            <p className="mt-1.5 text-base sm:text-lg font-bold text-primary tracking-tight">
+              {formattedPrice}
+            </p>
+          )}
+
           {hasSizes && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-muted mr-0.5">{t.collections.sizesLabel}:</span>
@@ -243,6 +259,15 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
               <MessageCircle className="w-3.5 h-3.5" />
               <span>{t.collections.askWhatsapp}</span>
             </button>
+
+            <p className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] text-muted text-center leading-tight pt-0.5">
+              <Truck className="w-3 h-3 text-accent shrink-0" />
+              <span>
+                {locale === 'hi'
+                  ? '₹999 से अधिक के ऑर्डर पर फ्री डिलीवरी'
+                  : 'Free delivery above order ₹999'}
+              </span>
+            </p>
           </div>
         </div>
       </article>
@@ -326,9 +351,14 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
             )}
 
             <div className="px-4 py-3 border-t border-border flex items-center justify-between gap-3 bg-surface">
-              <span className="text-xs text-muted">
-                {hasMultiplePhotos ? `${safeIdx + 1} / ${photos.length} photos` : statusText}
-              </span>
+              <div className="flex items-center gap-2 text-xs text-muted">
+                {formattedPrice && (
+                  <span className="font-bold text-primary text-sm">{formattedPrice}</span>
+                )}
+                <span>
+                  {hasMultiplePhotos ? `${safeIdx + 1} / ${photos.length} photos` : statusText}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -375,6 +405,9 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   >
                     {title}
                   </h4>
+                  {formattedPrice && (
+                    <p className="text-sm font-bold text-accent mt-0.5">{formattedPrice}</p>
+                  )}
                 </div>
               </div>
               <button

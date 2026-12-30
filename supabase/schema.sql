@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS articles (
   fit_or_type TEXT,                         -- e.g., 'Baggy', 'Boxy Fit', 'Readymade Dhoti'
   sizes TEXT[],                             -- e.g., ARRAY['M','L','XL']
   quantity INT NOT NULL DEFAULT 0,
+  price NUMERIC(10, 2),
+  hide_quantity BOOLEAN DEFAULT FALSE,
   image_url TEXT NOT NULL,
   gallery_urls TEXT[] DEFAULT '{}',
   is_new_arrival BOOLEAN DEFAULT FALSE,
@@ -122,3 +124,5 @@ GRANT ALL ON public.admin_config TO service_role;
 -- Migration helper for existing databases:
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS gallery_urls TEXT[] DEFAULT '{}';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS hide_quantity BOOLEAN DEFAULT FALSE;

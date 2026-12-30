@@ -16,6 +16,22 @@ function collectRemovedUrls(
   return [...oldSet].filter((u) => !nextSet.has(u));
 }
 
+function normalizePrice(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.round(num * 100) / 100;
+}
+
+function stripMissingColumn(payload: Record<string, unknown>, message: string): boolean {
+  const match = message.match(/Could not find the '([^']+)' column/);
+  if (match && match[1] in payload) {
+    delete payload[match[1]];
+    return true;
+  }
+  return false;
+}
+
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -43,50 +59,41 @@ export async function PATCH(
     };
     if (body.article_number) patch.article_number = body.article_number.trim().toUpperCase();
     if (body.quantity !== undefined) patch.quantity = Math.max(0, Number(body.quantity));
+    if (body.price !== undefined) patch.price = normalizePrice(body.price);
+    if (body.hide_quantity !== undefined) patch.hide_quantity = Boolean(body.hide_quantity);
     if (Array.isArray(body.gallery_urls)) {
       patch.gallery_urls = [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))];
     }
 
-    try {
-      let rows: Article[];
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
+        const rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
           method: 'PATCH',
           body: JSON.stringify(patch),
         });
-      } catch (innerErr) {
-        const innerMsg = innerErr instanceof Error ? innerErr.message : '';
-        if (innerMsg.includes('gallery_urls') && innerMsg.includes('schema cache')) {
-          const { gallery_urls: _drop, ...fallbackPatch } = patch;
-          void _drop;
-          rows = await supabaseAdmin<Article[]>(`articles?id=eq.${id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(fallbackPatch),
-          });
-        } else {
-          throw innerErr;
+        if (!rows || rows.length === 0) {
+          return NextResponse.json({ error: 'Article not found' }, { status: 404 });
         }
-      }
-      if (!rows || rows.length === 0) {
-        return NextResponse.json({ error: 'Article not found' }, { status: 404 });
-      }
-      if (prev && (body.image_url !== undefined || body.gallery_urls !== undefined)) {
-        const removed = collectRemovedUrls(
-          prev.image_url,
-          prev.gallery_urls,
-          rows[0].image_url,
-          rows[0].gallery_urls
+        if (prev && (body.image_url !== undefined || body.gallery_urls !== undefined)) {
+          const removed = collectRemovedUrls(
+            prev.image_url,
+            prev.gallery_urls,
+            rows[0].image_url,
+            rows[0].gallery_urls
+          );
+          await Promise.all(removed.map((u) => deleteCloudinaryUrlIfUnused(u)));
+        }
+        return NextResponse.json(rows[0]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update article';
+        if (stripMissingColumn(patch, msg)) continue;
+        return NextResponse.json(
+          { error: msg.includes('23505') ? 'Article number already exists' : msg },
+          { status: msg.includes('23505') ? 409 : 500 }
         );
-        await Promise.all(removed.map((u) => deleteCloudinaryUrlIfUnused(u)));
       }
-      return NextResponse.json(rows[0]);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to update article';
-      return NextResponse.json(
-        { error: msg.includes('23505') ? 'Article number already exists' : msg },
-        { status: msg.includes('23505') ? 409 : 500 }
-      );
     }
+    return NextResponse.json({ error: 'Failed to update article' }, { status: 500 });
   }
 
   const db = readLocalDb();
@@ -110,6 +117,9 @@ export async function PATCH(
     id: prev.id,
     article_number: nextNum,
     quantity: body.quantity !== undefined ? Math.max(0, Number(body.quantity)) : prev.quantity,
+    price: body.price !== undefined ? normalizePrice(body.price) : prev.price,
+    hide_quantity:
+      body.hide_quantity !== undefined ? Boolean(body.hide_quantity) : prev.hide_quantity,
     gallery_urls: Array.isArray(body.gallery_urls)
       ? [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))]
       : prev.gallery_urls,

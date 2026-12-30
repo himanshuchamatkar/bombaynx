@@ -6,6 +6,22 @@ import type { Article } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
+function normalizePrice(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.round(num * 100) / 100;
+}
+
+function stripMissingColumn(payload: Record<string, unknown>, message: string): boolean {
+  const match = message.match(/Could not find the '([^']+)' column/);
+  if (match && match[1] in payload) {
+    delete payload[match[1]];
+    return true;
+  }
+  return false;
+}
+
 export async function GET() {
   if (isSupabaseConfigured()) {
     const rows = await supabaseAdmin<Article[]>('articles?order=created_at.desc');
@@ -30,6 +46,8 @@ export async function POST(req: NextRequest) {
   const galleryUrls = Array.isArray(body.gallery_urls)
     ? [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))]
     : [];
+  const price = normalizePrice(body.price);
+  const hideQuantity = Boolean(body.hide_quantity);
 
   if (isSupabaseConfigured()) {
     const payload: Record<string, unknown> = {
@@ -40,33 +58,31 @@ export async function POST(req: NextRequest) {
       fit_or_type: body.fit_or_type?.trim() || '',
       sizes: Array.isArray(body.sizes) ? body.sizes.filter(Boolean) : [],
       quantity: Math.max(0, Number(body.quantity ?? 0)),
+      price,
+      hide_quantity: hideQuantity,
       image_url: body.image_url?.trim() || '/images/cat-formal-casual.webp',
       gallery_urls: galleryUrls,
       is_new_arrival: Boolean(body.is_new_arrival),
       is_active: body.is_active ?? true,
     };
-    try {
-      const [created] = await supabaseAdmin<Article[]>('articles', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      return NextResponse.json(created, { status: 201 });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to create article';
-      // Graceful fallback if Supabase doesn't have `gallery_urls` column yet
-      if (msg.includes('gallery_urls') && msg.includes('schema cache')) {
-        delete payload.gallery_urls;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
         const [created] = await supabaseAdmin<Article[]>('articles', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
         return NextResponse.json(created, { status: 201 });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to create article';
+        if (stripMissingColumn(payload, msg)) continue;
+        return NextResponse.json(
+          { error: msg.includes('23505') ? `Article number ${normalizedNum} already exists` : msg },
+          { status: msg.includes('23505') ? 409 : 500 }
+        );
       }
-      return NextResponse.json(
-        { error: msg.includes('23505') ? `Article number ${normalizedNum} already exists` : msg },
-        { status: msg.includes('23505') ? 409 : 500 }
-      );
     }
+    return NextResponse.json({ error: 'Failed to create article' }, { status: 500 });
   }
 
   const db = readLocalDb();
@@ -86,6 +102,8 @@ export async function POST(req: NextRequest) {
     fit_or_type: body.fit_or_type?.trim() || '',
     sizes: Array.isArray(body.sizes) ? body.sizes.filter(Boolean) : [],
     quantity: Math.max(0, Number(body.quantity ?? 0)),
+    price,
+    hide_quantity: hideQuantity,
     image_url: body.image_url?.trim() || '/images/cat-formal-casual.webp',
     gallery_urls: galleryUrls,
     is_new_arrival: Boolean(body.is_new_arrival),

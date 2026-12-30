@@ -31,7 +31,7 @@ export function LogoMark({ compact = false, dark = false, href = '/' }: LogoMark
       {/* Brand Wordmark */}
       <div className="flex flex-col leading-none">
         <span
-          className={`font-editorial font-bold tracking-[0.14em] sm:tracking-[0.18em] ${textColor} ${
+          className={`font-editorial font-extrabold tracking-[0.14em] sm:tracking-[0.18em] ${textColor} ${
             compact ? 'text-sm' : 'text-base sm:text-xl'
           }`}
         >
@@ -39,11 +39,11 @@ export function LogoMark({ compact = false, dark = false, href = '/' }: LogoMark
         </span>
         {!compact && (
           <div className="flex items-center gap-1.5 mt-1">
-            <span className={`text-[9px] sm:text-[10px] uppercase tracking-[0.14em] font-medium ${subColor}`}>
+            <span className={`text-[9px] sm:text-[10px] uppercase tracking-[0.14em] font-bold ${dark ? 'text-white/85' : 'text-primary/80'}`}>
               Men&apos;s Wear
             </span>
-            <span className={`text-[9px] sm:text-[10px] ${dark ? 'text-white/30' : 'text-border'}`}>•</span>
-            <span className={`text-[9px] sm:text-[10px] tracking-[0.14em] font-semibold ${accentColor}`}>
+            <span className={`text-[9px] sm:text-[10px] font-bold ${dark ? 'text-white/40' : 'text-muted/60'}`}>•</span>
+            <span className={`text-[9px] sm:text-[10px] tracking-[0.14em] font-bold ${accentColor}`}>
               SINCE 1995
             </span>
           </div>

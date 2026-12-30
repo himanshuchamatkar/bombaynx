@@ -24,6 +24,8 @@ export interface Article {
   fit_or_type: string;
   sizes: string[];
   quantity: number;
+  price?: number | null;
+  hide_quantity?: boolean;
   image_url: string;
   gallery_urls?: string[];
   is_new_arrival: boolean;

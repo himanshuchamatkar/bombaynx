@@ -763,7 +763,19 @@ export function AdminClient() {
                                       #{art.article_number}
                                     </span>
                                     <p className="font-semibold text-primary leading-snug">{art.title_en}</p>
-                                    <p className="text-xs text-muted">{art.fit_or_type}</p>
+                                    <p className="text-xs text-muted">
+                                      {art.fit_or_type}
+                                      {typeof art.price === 'number' && art.price > 0 && (
+                                        <span className="ml-2 font-semibold text-accent">
+                                          ₹{Number(art.price).toLocaleString('en-IN')}
+                                        </span>
+                                      )}
+                                      {art.hide_quantity && (
+                                        <span className="ml-2 inline-block px-1.5 py-0.5 rounded bg-background border border-border text-[10px] text-muted">
+                                          Qty hidden
+                                        </span>
+                                      )}
+                                    </p>
                                   </div>
                                 </div>
                               </td>

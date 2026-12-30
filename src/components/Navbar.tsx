@@ -24,8 +24,28 @@ export function Navbar({ settings }: NavbarProps) {
     { href: '/#contact', label: t.nav.contact },
   ];
 
+  const policyNotice =
+    locale === 'hi'
+      ? 'कोई रिटर्न नहीं  •  कोई एक्सचेंज उपलब्ध नहीं  •  COD उपलब्ध नहीं'
+      : 'No Return  •  No Exchange Available  •  No COD';
+
   return (
     <header className="sticky top-0 z-50 bg-surface/95 backdrop-blur-md border-b border-border">
+      {/* Scrolling Left-to-Right Policy Strip (pauses on hover) */}
+      <div className="policy-marquee-wrap bg-accent text-white text-[10px] sm:text-[11px] uppercase tracking-[0.18em] font-semibold overflow-hidden border-b border-white/15 select-none">
+        <div className="policy-marquee-track py-1.5">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="flex items-center shrink-0" aria-hidden={dup === 1}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <span key={i} className="mx-8 whitespace-nowrap">
+                  {policyNotice}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Top Announcement Bar */}
       <div className="bg-primary text-white text-[11px] sm:text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">

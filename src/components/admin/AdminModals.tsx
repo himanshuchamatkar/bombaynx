@@ -23,6 +23,10 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
   const [fitOrType, setFitOrType] = useState(article?.fit_or_type ?? '');
   const [sizesStr, setSizesStr] = useState(article?.sizes?.join(', ') ?? 'M, L, XL');
   const [quantity, setQuantity] = useState(article?.quantity ?? 10);
+  const [priceStr, setPriceStr] = useState(
+    article?.price !== null && article?.price !== undefined ? String(article.price) : ''
+  );
+  const [hideQuantity, setHideQuantity] = useState(Boolean(article?.hide_quantity));
   const [imageUrl, setImageUrl] = useState(article?.image_url ?? '/images/cat-formal-casual.webp');
   const [galleryUrls, setGalleryUrls] = useState<string[]>(article?.gallery_urls ?? []);
   const [extraUrlDraft, setExtraUrlDraft] = useState('');
@@ -112,6 +116,11 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
             .map((s) => s.trim())
             .filter(Boolean),
           quantity: Math.max(0, Number(quantity) || 0),
+          price:
+            priceStr.trim() !== '' && Number(priceStr) >= 0
+              ? Number(priceStr)
+              : null,
+          hide_quantity: hideQuantity,
           image_url: imageUrl.trim() || '/images/cat-formal-casual.webp',
           gallery_urls: galleryUrls.filter((u) => u && u !== imageUrl.trim()),
           is_new_arrival: isNewArrival,
@@ -279,6 +288,20 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
                 className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">
+                Price (₹) <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                value={priceStr}
+                onChange={(e) => setPriceStr(e.target.value)}
+                placeholder="e.g. 1299"
+                className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
           </div>
 
           <div>
@@ -425,6 +448,15 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
                 className="rounded border-border text-accent focus:ring-accent"
               />
               <span>Visible in Catalog</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hideQuantity}
+                onChange={(e) => setHideQuantity(e.target.checked)}
+                className="rounded border-border text-accent focus:ring-accent"
+              />
+              <span>Hide stock quantity on website</span>
             </label>
           </div>
 
