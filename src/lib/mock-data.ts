@@ -486,5 +486,6 @@ export const SEED_DATABASE: LocalDatabase = {
     store_hours_hi: 'सुबह 10:30 – रात 9:30 (प्रतिदिन खुला)',
     first_order_discount_enabled: true,
     first_order_discount_percent: 10,
+    free_delivery_min_order: 999,
   },
 };

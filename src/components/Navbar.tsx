@@ -24,10 +24,19 @@ export function Navbar({ settings }: NavbarProps) {
     { href: '/#contact', label: t.nav.contact },
   ];
 
+  const freeDeliveryAmt =
+    typeof settings.free_delivery_min_order === 'number'
+      ? Math.max(0, Math.round(settings.free_delivery_min_order))
+      : 999;
+  const freeDeliveryLabelEn =
+    freeDeliveryAmt > 0 ? `Free Delivery Above ₹${freeDeliveryAmt.toLocaleString('en-IN')}  •  ` : '';
+  const freeDeliveryLabelHi =
+    freeDeliveryAmt > 0 ? `₹${freeDeliveryAmt.toLocaleString('en-IN')} से अधिक पर फ्री डिलीवरी  •  ` : '';
+
   const policyNotice =
     locale === 'hi'
-      ? 'कोई रिटर्न नहीं  •  कोई एक्सचेंज उपलब्ध नहीं  •  COD उपलब्ध नहीं'
-      : 'No Return  •  No Exchange Available  •  No COD';
+      ? `${freeDeliveryLabelHi}कोई रिटर्न नहीं  •  कोई एक्सचेंज उपलब्ध नहीं  •  COD उपलब्ध नहीं`
+      : `${freeDeliveryLabelEn}No Return  •  No Exchange Available  •  No COD`;
 
   return (
     <header className="sticky top-0 z-50 bg-surface/95 backdrop-blur-md border-b border-border">

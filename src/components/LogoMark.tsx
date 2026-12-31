@@ -19,7 +19,7 @@ export function LogoMark({ compact = false, dark = false, href = '/' }: LogoMark
       <div
         className={`relative rounded-lg bg-black border ${frameBorder} overflow-hidden shrink-0 shadow-sm transition-colors duration-200 ${
           dark ? 'group-hover:border-white/60' : 'group-hover:border-accent'
-        } ${compact ? 'w-9 h-9' : 'w-10 h-10 sm:w-12 sm:h-12'}`}
+        } ${compact ? 'w-9 h-9' : 'w-11 h-11 sm:w-[52px] sm:h-[52px]'}`}
       >
         <img
           src="/images/logo.webp"
@@ -31,19 +31,19 @@ export function LogoMark({ compact = false, dark = false, href = '/' }: LogoMark
       {/* Brand Wordmark */}
       <div className="flex flex-col leading-none">
         <span
-          className={`font-editorial font-extrabold tracking-[0.14em] sm:tracking-[0.18em] ${textColor} ${
-            compact ? 'text-sm' : 'text-base sm:text-xl'
+          className={`font-editorial font-black tracking-[0.12em] sm:tracking-[0.15em] ${textColor} ${
+            compact ? 'text-sm' : 'text-[19px] sm:text-[26px]'
           }`}
         >
           BOMBAY NX
         </span>
         {!compact && (
           <div className="flex items-center gap-1.5 mt-1">
-            <span className={`text-[9px] sm:text-[10px] uppercase tracking-[0.14em] font-bold ${dark ? 'text-white/85' : 'text-primary/80'}`}>
+            <span className={`text-[10px] sm:text-[11px] uppercase tracking-[0.12em] font-extrabold ${dark ? 'text-white/90' : 'text-primary/90'}`}>
               Men&apos;s Wear
             </span>
-            <span className={`text-[9px] sm:text-[10px] font-bold ${dark ? 'text-white/40' : 'text-muted/60'}`}>•</span>
-            <span className={`text-[9px] sm:text-[10px] tracking-[0.14em] font-bold ${accentColor}`}>
+            <span className={`text-[10px] sm:text-[11px] font-extrabold ${dark ? 'text-white/45' : 'text-muted/70'}`}>•</span>
+            <span className={`text-[10px] sm:text-[11px] tracking-[0.12em] font-extrabold ${accentColor}`}>
               SINCE 1995
             </span>
           </div>

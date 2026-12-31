@@ -557,9 +557,6 @@ export function AdminClient() {
             <h1 className="font-editorial text-2xl font-semibold text-primary">
               BOMBAY NX Admin Panel
             </h1>
-            <p className="text-xs text-muted mt-1">
-              Mode: <span className="font-semibold text-primary uppercase">{DATA_MODE}</span>
-            </p>
           </div>
 
           {authError && (
@@ -723,15 +720,12 @@ export function AdminClient() {
     <div className="min-h-screen bg-background flex flex-col">
       {/* Admin Top Bar */}
       <header className="sticky top-0 z-40 bg-surface border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <LogoMark compact href="/" />
-            <div className="hidden sm:block">
-              <p className="text-xs font-semibold text-primary">Admin Inventory Panel</p>
-              <p className="text-[10px] text-muted uppercase tracking-wider">
-                Data Mode: {DATA_MODE}
-              </p>
-            </div>
+            <LogoMark href="/" />
+            <p className="hidden md:block text-xs font-semibold text-muted border-l border-border pl-3">
+              Admin Panel
+            </p>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -1246,7 +1240,7 @@ export function AdminClient() {
                   </div>
 
                   <p className="text-xs text-muted bg-[#F5F1EB] border border-border rounded-xl px-4 py-2.5">
-                    Tick <strong className="text-primary">Sold / Delivered</strong> once a customer&apos;s first order is completed. After that, the same email automatically becomes <strong className="text-primary">Returning</strong> and won&apos;t receive the 10% first-order discount again.
+                    Click <strong className="text-primary">Sold</strong> once a customer&apos;s first order is completed / delivered. After that, the same email automatically becomes <strong className="text-primary">Returning</strong> and won&apos;t receive the first-order discount again.
                   </p>
 
                   <div className="bg-surface border border-border rounded-2xl shadow-card overflow-hidden">
@@ -1322,23 +1316,34 @@ export function AdminClient() {
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4">
-                                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={row.is_sold}
-                                      onChange={() => toggleInquirySold(row)}
-                                      className="w-4 h-4 rounded border-border text-emerald-600 focus:ring-emerald-500"
-                                    />
-                                    <span
-                                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                                        row.is_sold
-                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5 gap-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (row.is_sold) toggleInquirySold(row);
+                                      }}
+                                      className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                        !row.is_sold
+                                          ? 'bg-amber-100 text-amber-800 shadow-sm'
+                                          : 'text-muted hover:text-primary'
                                       }`}
                                     >
-                                      {row.is_sold ? 'Sold / Delivered' : 'Just Inquiry'}
-                                    </span>
-                                  </label>
+                                      Just Inquiry
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (!row.is_sold) toggleInquirySold(row);
+                                      }}
+                                      className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                        row.is_sold
+                                          ? 'bg-emerald-600 text-white shadow-sm'
+                                          : 'text-emerald-700 hover:bg-emerald-50'
+                                      }`}
+                                    >
+                                      ✓ Sold
+                                    </button>
+                                  </div>
                                 </td>
                                 <td className="py-3.5 px-4 text-right">
                                   <button
@@ -2107,11 +2112,33 @@ export function AdminClient() {
                           className="w-full px-3.5 py-2 rounded-xl border border-border bg-surface text-sm font-bold text-primary disabled:opacity-50"
                         />
                       </div>
-                      <p className="text-xs text-primary/80 pt-5">
+                      <div className="w-56">
+                        <label className="block text-xs font-semibold text-primary mb-1">
+                          Free Delivery Above (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={settingsDraft.free_delivery_min_order ?? 999}
+                          onChange={(e) =>
+                            setSettingsDraft({
+                              ...settingsDraft,
+                              free_delivery_min_order: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-3.5 py-2 rounded-xl border border-border bg-surface text-sm font-bold text-primary"
+                        />
+                        <p className="text-[10px] text-muted mt-1">Set 0 to hide free delivery line</p>
+                      </div>
+                      <p className="text-xs text-primary/80 pt-1 sm:pt-5">
                         {(settingsDraft.first_order_discount_enabled ?? true) &&
                         (settingsDraft.first_order_discount_percent ?? 10) > 0
-                          ? `New customers will see "${settingsDraft.first_order_discount_percent ?? 10}% OFF on your first order!"`
-                          : 'First-purchase discount is currently turned OFF.'}
+                          ? `New customers get ${settingsDraft.first_order_discount_percent ?? 10}% OFF • `
+                          : 'First-order discount OFF • '}
+                        {(settingsDraft.free_delivery_min_order ?? 999) > 0
+                          ? `Free delivery above ₹${(settingsDraft.free_delivery_min_order ?? 999).toLocaleString('en-IN')}`
+                          : 'Free delivery hidden'}
                       </p>
                     </div>
                   </div>

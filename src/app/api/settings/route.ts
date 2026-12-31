@@ -52,6 +52,12 @@ export async function PATCH(req: NextRequest) {
         Math.max(0, Math.round(Number(body.first_order_discount_percent) || 0))
       );
     }
+    if (body.free_delivery_min_order !== undefined) {
+      patch.free_delivery_min_order = Math.max(
+        0,
+        Math.round(Number(body.free_delivery_min_order) || 0)
+      );
+    }
 
     let rows: ShopSettings[] | null = null;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -93,6 +99,10 @@ export async function PATCH(req: NextRequest) {
       body.first_order_discount_percent !== undefined
         ? Math.min(100, Math.max(0, Math.round(Number(body.first_order_discount_percent) || 0)))
         : db.shop_settings.first_order_discount_percent,
+    free_delivery_min_order:
+      body.free_delivery_min_order !== undefined
+        ? Math.max(0, Math.round(Number(body.free_delivery_min_order) || 0))
+        : db.shop_settings.free_delivery_min_order,
     updated_at: new Date().toISOString(),
   };
   writeLocalDb(db);

@@ -79,6 +79,7 @@ export interface ShopSettings {
   store_hours_hi: string;
   first_order_discount_enabled?: boolean;
   first_order_discount_percent?: number;
+  free_delivery_min_order?: number;
   updated_at?: string;
 }
 

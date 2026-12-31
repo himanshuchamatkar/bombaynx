@@ -89,6 +89,63 @@ export function verifyOtpToken(
   return { valid: true };
 }
 
+/**
+ * Issues a signed 10-minute "verified email" token after a successful OTP check,
+ * so the same email can inquire about multiple products without re-entering OTP.
+ */
+export function createVerifiedEmailToken(email: string): {
+  token: string;
+  expiresAt: number;
+} {
+  const expiresAt = Date.now() + OTP_TTL_MS;
+  const normalized = normalizeEmail(email);
+  const payload = Buffer.from(
+    JSON.stringify({ e: normalized, exp: expiresAt, v: 1 })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getOtpSecret())
+    .update(`verified:${payload}`)
+    .digest('base64url');
+  return { token: `${payload}.${sig}`, expiresAt };
+}
+
+export function verifyEmailSessionToken(
+  token: string,
+  email: string
+): { valid: boolean; expiresAt?: number; reason?: string } {
+  if (!token || !email) return { valid: false, reason: 'Verification expired.' };
+  const parts = token.split('.');
+  if (parts.length !== 2) return { valid: false, reason: 'Invalid verification session.' };
+
+  const [payloadB64, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getOtpSecret())
+    .update(`verified:${payloadB64}`)
+    .digest('base64url');
+
+  if (
+    sig.length !== expectedSig.length ||
+    !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+  ) {
+    return { valid: false, reason: 'Invalid verification session.' };
+  }
+
+  let payload: { e: string; exp: number; v?: number };
+  try {
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+  } catch {
+    return { valid: false, reason: 'Invalid verification session.' };
+  }
+
+  if (Date.now() > payload.exp) {
+    return { valid: false, reason: 'Verification expired (10 min limit). Please request a new OTP.' };
+  }
+  if (payload.e !== normalizeEmail(email)) {
+    return { valid: false, reason: 'Email changed. Please verify with a new OTP.' };
+  }
+  return { valid: true, expiresAt: payload.exp };
+}
+
 export async function sendOtpEmail(params: {
   to: string;
   customerName: string;

@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   store_hours_hi TEXT DEFAULT 'सुबह 10:30 – रात 9:30 (प्रतिदिन खुला)',
   first_order_discount_enabled BOOLEAN DEFAULT TRUE,
   first_order_discount_percent INT DEFAULT 10,
+  free_delivery_min_order INT DEFAULT 999,
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -130,6 +131,7 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS hide_quantity BOOLEAN DEFAULT FALSE;
 ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_enabled BOOLEAN DEFAULT TRUE;
 ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_percent INT DEFAULT 10;
+ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS free_delivery_min_order INT DEFAULT 999;
 
 -- 7. Customer Inquiries & First-Order 10% Eligibility (Server-Only — NO anon access)
 CREATE TABLE IF NOT EXISTS customer_inquiries (

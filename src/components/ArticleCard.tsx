@@ -23,6 +23,41 @@ interface ArticleCardProps {
 
 type InquiryStep = 'size' | 'details' | 'otp' | 'done';
 
+const VERIFIED_SESSION_KEY = 'bombay_nx_verified_email';
+
+interface VerifiedEmailSession {
+  email: string;
+  token: string;
+  expiresAt: number;
+  customerName: string;
+  address: string;
+  pincode: string;
+}
+
+function readVerifiedSession(): VerifiedEmailSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(VERIFIED_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as VerifiedEmailSession;
+    if (!parsed.token || !parsed.email || Date.now() >= parsed.expiresAt) {
+      window.localStorage.removeItem(VERIFIED_SESSION_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveVerifiedSession(session: VerifiedEmailSession) {
+  try {
+    window.localStorage.setItem(VERIFIED_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function ArticleCard({ article, settings }: ArticleCardProps) {
   const { t, pickLocalized, locale } = useLanguage();
   const status = getStockStatus(article.quantity);
@@ -54,6 +89,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');
+  const [verifiedSession, setVerifiedSession] = useState<VerifiedEmailSession | null>(null);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [flowError, setFlowError] = useState('');
@@ -119,6 +155,10 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
     100,
     Math.max(0, Math.round(settings.first_order_discount_percent ?? 10))
   );
+  const freeDeliveryMin =
+    typeof settings.free_delivery_min_order === 'number'
+      ? Math.max(0, Math.round(settings.free_delivery_min_order))
+      : 999;
   const activeOfferPct = result?.isNewCustomer ? result.discountPercent : 0;
 
   const hasPrice = typeof article.price === 'number' && article.price > 0;
@@ -146,35 +186,21 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
 
   const buildDraftedWaHref = () => {
     const cleanSize = selectedSize.trim() || 'Not specified';
-    const isNew = result?.isNewCustomer ?? false;
-    const customerTag =
-      isNew && activeOfferPct > 0
-        ? `NEW CUSTOMER (Eligible for ${activeOfferPct}% First-Order Discount)`
-        : isNew
-        ? 'NEW CUSTOMER'
-        : 'Returning Customer';
+    // Send final payable price only (discounted when eligible) — without mentioning
+    // customer type or discount label inside the editable WhatsApp text.
+    const finalPrice =
+      hasPrice && activeOfferPct > 0 && discountedPrice
+        ? discountedPrice
+        : formattedPrice;
 
     const lines =
       locale === 'hi'
         ? [
             `नमस्ते BOMBAY NX,`,
             `आर्टिकल: #${article.article_number} (${title})`,
-            formattedPrice
-              ? `कीमत: ${formattedPrice}${
-                  isNew && activeOfferPct > 0 && discountedPrice
-                    ? ` (${activeOfferPct}% छूट के बाद: ${discountedPrice})`
-                    : ''
-                }`
-              : null,
+            finalPrice ? `कीमत: ${finalPrice}` : null,
             `साइज: ${cleanSize}`,
             ``,
-            `ग्राहक स्थिति: ${
-              isNew && activeOfferPct > 0
-                ? `नया ग्राहक (${activeOfferPct}% प्रथम ऑर्डर छूट के पात्र)`
-                : isNew
-                ? 'नया ग्राहक'
-                : 'पुराना ग्राहक'
-            }`,
             `नाम: ${customerName.trim()}`,
             `ईमेल: ${email.trim()}`,
             `पता: ${address.trim()}`,
@@ -183,16 +209,9 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
         : [
             `Hi BOMBAY NX,`,
             `Article: #${article.article_number} (${title})`,
-            formattedPrice
-              ? `Price: ${formattedPrice}${
-                  isNew && activeOfferPct > 0 && discountedPrice
-                    ? ` (After ${activeOfferPct}% OFF: ${discountedPrice})`
-                    : ''
-                }`
-              : null,
+            finalPrice ? `Price: ${finalPrice}` : null,
             `Size: ${cleanSize}`,
             ``,
-            `Customer Type: ${customerTag}`,
             `Name: ${customerName.trim()}`,
             `Email: ${email.trim()}`,
             `Address: ${address.trim()}`,
@@ -207,11 +226,70 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
     setResult(null);
     setOtp('');
     setOtpToken('');
+    const active = readVerifiedSession();
+    setVerifiedSession(active);
+    if (active) {
+      if (!customerName) setCustomerName(active.customerName);
+      if (!address) setAddress(active.address);
+      if (!pincode) setPincode(active.pincode);
+      if (!email) setEmail(active.email);
+    }
     setStep(hasSizes ? 'size' : 'details');
     setModalOpen(true);
   };
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
+  const activeMatchingSession =
+    verifiedSession &&
+    Date.now() < verifiedSession.expiresAt &&
+    verifiedSession.email.toLowerCase() === email.trim().toLowerCase()
+      ? verifiedSession
+      : null;
+
+  const minutesLeft = activeMatchingSession
+    ? Math.max(1, Math.ceil((activeMatchingSession.expiresAt - Date.now()) / 60000))
+    : 0;
+
+  const submitWithVerifiedSession = async (session: VerifiedEmailSession) => {
+    setVerifyingOtp(true);
+    setFlowError('');
+    try {
+      const res = await fetch('/api/inquiries/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          verifiedEmailToken: session.token,
+          email: email.trim(),
+          customerName: customerName.trim(),
+          address: address.trim(),
+          pincode: pincode.trim(),
+          articleId: article.id,
+          articleNumber: article.article_number,
+          articleTitle: title,
+          articlePrice: hasPrice ? Number(article.price) : null,
+          size: selectedSize.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.requiresOtp) {
+          window.localStorage.removeItem(VERIFIED_SESSION_KEY);
+          setVerifiedSession(null);
+        }
+        throw new Error(data.error || 'Verification expired. Please request a new OTP.');
+      }
+      setResult({
+        isNewCustomer: Boolean(data.isNewCustomer),
+        discountPercent: Number(data.discountPercent || 0),
+      });
+      setStep('done');
+    } catch (err) {
+      setFlowError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleSendOtp = async (e?: React.FormEvent, forceResend = false) => {
     e?.preventDefault();
     setFlowError('');
     if (!customerName.trim() || !address.trim() || !pincode.trim() || !email.trim()) {
@@ -228,6 +306,12 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
           ? 'कृपया सही 6 अंकों का पिन कोड डालें।'
           : 'Please enter a valid 6-digit PIN code.'
       );
+      return;
+    }
+
+    // Skip sending a new OTP if this same email was verified within the last 10 minutes
+    if (!forceResend && activeMatchingSession) {
+      await submitWithVerifiedSession(activeMatchingSession);
       return;
     }
 
@@ -290,6 +374,18 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'OTP verification failed.');
+      if (data.verifiedEmailToken && data.verifiedExpiresAt) {
+        const session: VerifiedEmailSession = {
+          email: data.verifiedEmail || email.trim().toLowerCase(),
+          token: data.verifiedEmailToken,
+          expiresAt: Number(data.verifiedExpiresAt),
+          customerName: customerName.trim(),
+          address: address.trim(),
+          pincode: pincode.trim(),
+        };
+        saveVerifiedSession(session);
+        setVerifiedSession(session);
+      }
       setResult({
         isNewCustomer: Boolean(data.isNewCustomer),
         discountPercent: Number(data.discountPercent || 0),
@@ -433,14 +529,16 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
               <span>{t.collections.askWhatsapp}</span>
             </button>
 
-            <p className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] text-muted text-center leading-tight pt-0.5">
-              <Truck className="w-3 h-3 text-accent shrink-0" />
-              <span>
-                {locale === 'hi'
-                  ? '₹999 से अधिक के ऑर्डर पर फ्री डिलीवरी'
-                  : 'Free delivery above order ₹999'}
-              </span>
-            </p>
+            {freeDeliveryMin > 0 && (
+              <p className="flex items-center justify-center gap-1 text-[10px] sm:text-[11px] text-muted text-center leading-tight pt-0.5">
+                <Truck className="w-3 h-3 text-accent shrink-0" />
+                <span>
+                  {locale === 'hi'
+                    ? `₹${freeDeliveryMin.toLocaleString('en-IN')} से अधिक के ऑर्डर पर फ्री डिलीवरी`
+                    : `Free delivery above order ₹${freeDeliveryMin.toLocaleString('en-IN')}`}
+                </span>
+              </p>
+            )}
           </div>
         </div>
       </article>
@@ -744,15 +842,41 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   </div>
                 </div>
 
+                {activeMatchingSession && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {locale === 'hi'
+                        ? `ईमेल सत्यापित है (अगले ${minutesLeft} मिनट तक OTP की आवश्यकता नहीं)`
+                        : `Email verified — no OTP needed for next ${minutesLeft} min`}
+                    </span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={sendingOtp}
+                  disabled={sendingOtp || verifyingOtp}
                   className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors"
                 >
-                  {sendingOtp ? (
+                  {sendingOtp || verifyingOtp ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{locale === 'hi' ? 'OTP भेजा जा रहा है...' : 'Sending OTP...'}</span>
+                      <span>
+                        {verifyingOtp
+                          ? locale === 'hi'
+                            ? 'आगे बढ़ रहे हैं...'
+                            : 'Continuing...'
+                          : locale === 'hi'
+                          ? 'OTP भेजा जा रहा है...'
+                          : 'Sending OTP...'}
+                      </span>
+                    </>
+                  ) : activeMatchingSession ? (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>
+                        {locale === 'hi' ? 'आगे बढ़ें (OTP सत्यापित)' : 'Continue (Email Verified)'}
+                      </span>
                     </>
                   ) : (
                     <>
@@ -820,7 +944,7 @@ export function ArticleCard({ article, settings }: ArticleCardProps) {
                   <button
                     type="button"
                     disabled={sendingOtp}
-                    onClick={() => handleSendOtp()}
+                    onClick={() => handleSendOtp(undefined, true)}
                     className="text-accent font-semibold hover:underline disabled:opacity-50"
                   >
                     {sendingOtp

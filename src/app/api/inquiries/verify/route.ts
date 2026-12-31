@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-import { normalizeEmail, verifyOtpToken } from '@/lib/otp';
+import {
+  createVerifiedEmailToken,
+  normalizeEmail,
+  verifyEmailSessionToken,
+  verifyOtpToken,
+} from '@/lib/otp';
 import { makeId, readLocalDb } from '@/lib/local-store';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase';
 import type { CustomerInquiry, ShopSettings } from '@/lib/types';
@@ -28,6 +33,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     otpToken?: string;
     otp?: string;
+    verifiedEmailToken?: string;
     email?: string;
     customerName?: string;
     address?: string;
@@ -49,9 +55,35 @@ export async function POST(req: NextRequest) {
   const articlePrice =
     typeof body.articlePrice === 'number' && body.articlePrice > 0 ? body.articlePrice : null;
 
-  const check = verifyOtpToken(body.otpToken || '', email, body.otp || '');
-  if (!check.valid) {
-    return NextResponse.json({ error: check.reason || 'Invalid OTP.' }, { status: 400 });
+  if (!customerName || !address || !pincode || !email) {
+    return NextResponse.json(
+      { error: 'Name, address, PIN code, and email ID are required.' },
+      { status: 400 }
+    );
+  }
+
+  // Allow reusing a valid 10-minute verified email token OR a fresh 6-digit OTP
+  let verifiedEmailToken = '';
+  let verifiedExpiresAt = 0;
+
+  if (body.verifiedEmailToken) {
+    const reuseCheck = verifyEmailSessionToken(body.verifiedEmailToken, email);
+    if (!reuseCheck.valid) {
+      return NextResponse.json(
+        { error: reuseCheck.reason || 'Verification expired.', requiresOtp: true },
+        { status: 401 }
+      );
+    }
+    verifiedEmailToken = body.verifiedEmailToken;
+    verifiedExpiresAt = reuseCheck.expiresAt!;
+  } else {
+    const check = verifyOtpToken(body.otpToken || '', email, body.otp || '');
+    if (!check.valid) {
+      return NextResponse.json({ error: check.reason || 'Invalid OTP.' }, { status: 400 });
+    }
+    const issued = createVerifiedEmailToken(email);
+    verifiedEmailToken = issued.token;
+    verifiedExpiresAt = issued.expiresAt;
   }
 
   if (isSupabaseConfigured()) {
@@ -104,6 +136,9 @@ export async function POST(req: NextRequest) {
           isNewCustomer,
           discountPercent,
           previousCount: priorSold?.length ?? 0,
+          verifiedEmailToken,
+          verifiedExpiresAt,
+          verifiedEmail: email,
         },
         { status: 201 }
       );
@@ -158,6 +193,9 @@ export async function POST(req: NextRequest) {
       isNewCustomer,
       discountPercent,
       previousCount: prevSoldCount,
+      verifiedEmailToken,
+      verifiedExpiresAt,
+      verifiedEmail: email,
     },
     { status: 201 }
   );
