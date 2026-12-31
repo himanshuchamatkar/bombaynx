@@ -54,7 +54,7 @@ function SlideVideo({
 
   const { streamUrl, drivePreviewUrl } = resolveUgcVideoSources(item.video_url);
 
-  // Sync play/pause & mute cleanly — only the active center video plays!
+  // Only the active center video plays!
   useEffect(() => {
     const el = videoRef.current;
     if (!el || useIframeFallback) return;
@@ -62,7 +62,7 @@ function SlideVideo({
     if (isActive && sectionVisible) {
       el.currentTime = 0;
       el.play().catch(() => {
-        // Browser may wait for user interaction if unmuted
+        // Browser may wait for interaction if unmuted
       });
     } else {
       el.pause();
@@ -88,22 +88,29 @@ function SlideVideo({
 
   const hasPrice = article && typeof article.price === 'number' && article.price > 0;
 
-  const positionClasses =
+  // True mathematically symmetric positioning around horizontal center (50%)
+  const transformValue =
     position === 'center'
-      ? 'z-20 scale-100 opacity-100 shadow-soft border-accent/40'
+      ? 'translateX(-50%) scale(1)'
       : position === 'left'
-      ? 'z-10 -translate-x-[58%] sm:-translate-x-[78%] md:-translate-x-[96%] scale-[0.78] sm:scale-[0.82] opacity-55 blur-[2px] hover:opacity-80 hover:blur-[1px] cursor-pointer border-border'
-      : 'z-10 translate-x-[58%] sm:translate-x-[78%] md:translate-x-[96%] scale-[0.78] sm:scale-[0.82] opacity-55 blur-[2px] hover:opacity-80 hover:blur-[1px] cursor-pointer border-border';
+      ? 'translateX(calc(-50% - var(--ugc-offset))) scale(0.82)'
+      : 'translateX(calc(-50% + var(--ugc-offset))) scale(0.82)';
+
+  const visualClasses =
+    position === 'center'
+      ? 'z-20 opacity-100 shadow-soft border-accent/50'
+      : 'z-10 opacity-55 blur-[2px] hover:opacity-80 hover:blur-[1px] cursor-pointer border-border';
 
   return (
     <div
       onClick={() => {
         if (!isActive) onSelect();
       }}
-      className={`absolute top-0 left-1/2 -translate-x-1/2 w-[70vw] max-w-[290px] sm:w-[290px] md:w-[310px] bg-surface border rounded-2xl overflow-hidden transition-all duration-500 ease-out flex flex-col ${positionClasses}`}
+      style={{ transform: transformValue }}
+      className={`absolute top-0 left-1/2 w-[210px] sm:w-[220px] md:w-[230px] bg-surface border rounded-2xl overflow-hidden transition-all duration-500 ease-out flex flex-col origin-center ${visualClasses}`}
     >
-      {/* Vertical 9:16 Video Frame */}
-      <div className="relative aspect-[9/16] bg-black overflow-hidden">
+      {/* Compact Vertical Reels Video Frame (fits heading + video + Buy Now in 1 screen) */}
+      <div className="relative aspect-[9/14] bg-black overflow-hidden">
         {isActive && useIframeFallback && drivePreviewUrl ? (
           <iframe
             src={drivePreviewUrl}
@@ -134,7 +141,7 @@ function SlideVideo({
 
         {/* Attached Article Badge */}
         {(article?.article_number || item.article_number) && (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-primary/90 backdrop-blur-sm text-white text-[10px] font-semibold tracking-wider uppercase">
+          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-primary/90 backdrop-blur-sm text-white text-[10px] font-semibold tracking-wider uppercase">
             #{article?.article_number || item.article_number}
           </span>
         )}
@@ -148,16 +155,16 @@ function SlideVideo({
               onToggleMute();
             }}
             aria-label={muted ? 'Unmute video' : 'Mute video'}
-            className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-[11px] font-medium backdrop-blur-sm transition-colors"
+            className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/60 hover:bg-black/80 text-white text-[10px] font-medium backdrop-blur-sm transition-colors"
           >
             {muted ? (
               <>
-                <VolumeX className="w-3.5 h-3.5" />
+                <VolumeX className="w-3 h-3" />
                 <span>{locale === 'hi' ? 'अनम्यूट' : 'Unmute'}</span>
               </>
             ) : (
               <>
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-3 h-3" />
                 <span>{locale === 'hi' ? 'म्यूट' : 'Mute'}</span>
               </>
             )}
@@ -167,34 +174,31 @@ function SlideVideo({
         {/* Subtle play icon overlay on side preview cards */}
         {!isActive && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-            <div className="w-11 h-11 rounded-full bg-white/85 text-primary flex items-center justify-center shadow">
-              <Play className="w-5 h-5 fill-primary ml-0.5" />
+            <div className="w-10 h-10 rounded-full bg-white/85 text-primary flex items-center justify-center shadow">
+              <Play className="w-4 h-4 fill-primary ml-0.5" />
             </div>
           </div>
         )}
       </div>
 
-      {/* Product Info + Buy Now Button Below Video */}
-      <div className={`p-3.5 sm:p-4 flex flex-col gap-2 ${!isActive ? 'pointer-events-none' : ''}`}>
-        {title ? (
-          <h3 className="text-sm font-semibold text-primary leading-snug line-clamp-1">
-            {title}
+      {/* Compact Product Info + Buy Now Button */}
+      <div className={`p-3 flex flex-col gap-1.5 ${!isActive ? 'pointer-events-none' : ''}`}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-primary leading-tight truncate flex-1">
+            {title || '\u00A0'}
           </h3>
-        ) : (
-          <div className="h-5" />
-        )}
-
-        {hasPrice && (
-          <p className="text-sm font-bold text-accent leading-none">
-            ₹{Number(article!.price).toLocaleString('en-IN')}
-          </p>
-        )}
+          {hasPrice && (
+            <span className="text-xs font-bold text-accent shrink-0">
+              ₹{Number(article!.price).toLocaleString('en-IN')}
+            </span>
+          )}
+        </div>
 
         {buyHref && (
           <Link
             href={buyHref}
             tabIndex={isActive ? 0 : -1}
-            className="mt-1 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs uppercase tracking-[0.14em] font-semibold transition-colors shadow-sm"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-[11px] uppercase tracking-[0.14em] font-semibold transition-colors shadow-sm"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>{locale === 'hi' ? 'अभी खरीदें' : 'Buy Now'}</span>
@@ -242,7 +246,6 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
     setActiveIndex((prev) => (prev - 1 + count) % count);
   }, [count]);
 
-  // Auto-play active center video only while section is visible on screen
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || count === 0) return;
@@ -262,7 +265,6 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
   const prevIndex = (safeIndex - 1 + count) % count;
   const nextIndex = (safeIndex + 1) % count;
 
-  // Determine the up-to-3 visible spotlight cards (center, left, right)
   const visibleSlots: { idx: number; position: 'center' | 'left' | 'right' }[] = [];
   if (count >= 3) {
     visibleSlots.push({ idx: prevIndex, position: 'left' });
@@ -279,27 +281,28 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
     <section
       id="ugc"
       ref={sectionRef}
-      className="py-16 sm:py-24 bg-background border-b border-border overflow-hidden"
+      className="py-5 sm:py-6 bg-background border-b border-border overflow-hidden scroll-mt-[132px]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
-          <p className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.24em] text-accent font-semibold">
-            <Play className="w-3.5 h-3.5 fill-accent" />
+        {/* Compact Heading so Heading + Video + Buy Now fit in 1 viewport */}
+        <div className="text-center max-w-2xl mx-auto mb-3.5 sm:mb-4">
+          <p className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] uppercase tracking-[0.24em] text-accent font-semibold">
+            <Play className="w-3 h-3 fill-accent" />
             <span>{locale === 'hi' ? 'स्टाइल इन मोशन' : 'WATCH & SHOP'}</span>
           </p>
-          <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-primary mt-2">
+          <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-primary mt-1">
             {locale === 'hi' ? 'ग्राहक रील्स और लुकबुक' : 'UGC & Real Style Reels'}
           </h2>
-          <p className="text-sm sm:text-base text-muted mt-2 leading-relaxed">
+          <p className="text-xs sm:text-sm text-muted mt-1 leading-snug">
             {locale === 'hi'
               ? 'हमारे असली लुक्स देखें — वीडियो खत्म होने पर अगला वीडियो अपने-आप चलेगा।'
-              : 'See our latest fits in real motion — auto-advances after each video plays.'}
+              : 'See our latest fits in motion — auto-slides after each video plays.'}
           </p>
         </div>
 
-        {/* Centered 3-Card Spotlight Stage */}
+        {/* Centered Symmetric 3-Card Spotlight Stage */}
         <div
-          className="relative mx-auto flex items-center justify-center"
+          className="ugc-stage relative mx-auto max-w-4xl flex items-center justify-center"
           onTouchStart={(e) => {
             touchStartX.current = e.touches[0]?.clientX ?? null;
           }}
@@ -314,8 +317,7 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
             }
           }}
         >
-          {/* Fixed responsive height matching centered 9:16 card + info footer */}
-          <div className="relative w-full h-[640px] sm:h-[670px] md:h-[700px]">
+          <div className="relative w-full h-[420px] sm:h-[435px] md:h-[450px]">
             {visibleSlots.map(({ idx, position }) => (
               <SlideVideo
                 key={resolved[idx].item.id}
@@ -326,26 +328,21 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
                 muted={muted}
                 onToggleMute={() => setMuted((m) => !m)}
                 onEnded={() => {
-                  if (count === 1) {
-                    // Single video: replay smoothly
-                    setActiveIndex(0);
-                  } else {
-                    goNext();
-                  }
+                  if (count > 1) goNext();
                 }}
                 onSelect={() => setActiveIndex(idx)}
                 position={position}
               />
             ))}
 
-            {/* Left / Right Navigation Arrows */}
+            {/* Symmetric Left / Right Navigation Arrows */}
             {count > 1 && (
               <>
                 <button
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous video"
-                  className="absolute left-1 sm:left-4 md:left-10 top-[38%] -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-surface/95 hover:bg-accent hover:text-white border border-border text-primary shadow-md flex items-center justify-center transition-colors"
+                  className="absolute left-0 sm:left-3 md:left-4 top-[42%] -translate-y-1/2 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-surface/95 hover:bg-accent hover:text-white border border-border text-primary shadow-md flex items-center justify-center transition-colors"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -353,7 +350,7 @@ export function UgcSection({ videos, articles, categories }: UgcSectionProps) {
                   type="button"
                   onClick={goNext}
                   aria-label="Next video"
-                  className="absolute right-1 sm:right-4 md:right-10 top-[38%] -translate-y-1/2 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-surface/95 hover:bg-accent hover:text-white border border-border text-primary shadow-md flex items-center justify-center transition-colors"
+                  className="absolute right-0 sm:right-3 md:right-4 top-[42%] -translate-y-1/2 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-surface/95 hover:bg-accent hover:text-white border border-border text-primary shadow-md flex items-center justify-center transition-colors"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>

@@ -79,3 +79,18 @@ body {
 .policy-marquee-wrap:focus-within .policy-marquee-track {
   animation-play-state: paused;
 }
+
+/* Symmetric horizontal distance for UGC 3-card spotlight carousel */
+.ugc-stage {
+  --ugc-offset: 175px;
+}
+@media (min-width: 640px) {
+  .ugc-stage {
+    --ugc-offset: 235px;
+  }
+}
+@media (min-width: 768px) {
+  .ugc-stage {
+    --ugc-offset: 260px;
+  }
+}
