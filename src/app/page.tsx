@@ -39,14 +39,25 @@ async function loadCatalog(): Promise<LocalDatabase> {
       ]);
     return {
       categories,
-      articles,
+      articles: articles.map(({ cost_price: _private, ...pub }) => {
+        void _private;
+        return pub;
+      }),
       gallery_items,
       reviews,
       shop_settings: settingsArr[0],
       ugc_videos,
     };
   }
-  return readLocalDb();
+  const db = readLocalDb();
+  return {
+    ...db,
+    // Never expose private purchase cost price in public storefront HTML
+    articles: db.articles.map(({ cost_price: _private, ...pub }) => {
+      void _private;
+      return pub;
+    }),
+  };
 }
 
 export default async function HomePage() {

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS articles (
   fit_or_type TEXT,                         -- e.g., 'Baggy', 'Boxy Fit', 'Readymade Dhoti'
   sizes TEXT[],                             -- e.g., ARRAY['M','L','XL']
   quantity INT NOT NULL DEFAULT 0,
+  cost_price NUMERIC(10, 2),
   price NUMERIC(10, 2),
   hide_quantity BOOLEAN DEFAULT FALSE,
   image_url TEXT NOT NULL,
@@ -127,8 +128,13 @@ GRANT ALL ON public.admin_config TO service_role;
 -- Migration helper for existing databases:
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS subcategories TEXT[] DEFAULT '{}';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS gallery_urls TEXT[] DEFAULT '{}';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS price NUMERIC(10, 2);
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS hide_quantity BOOLEAN DEFAULT FALSE;
+ALTER TABLE customer_inquiries ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
+ALTER TABLE customer_inquiries ADD COLUMN IF NOT EXISTS sale_price NUMERIC(10, 2);
+ALTER TABLE customer_inquiries ADD COLUMN IF NOT EXISTS profit NUMERIC(10, 2);
+ALTER TABLE customer_inquiries ADD COLUMN IF NOT EXISTS sold_at TIMESTAMPTZ;
 ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_enabled BOOLEAN DEFAULT TRUE;
 ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS first_order_discount_percent INT DEFAULT 10;
 ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS free_delivery_min_order INT DEFAULT 999;
@@ -140,6 +146,9 @@ CREATE TABLE IF NOT EXISTS customer_inquiries (
   article_number TEXT NOT NULL,
   article_title TEXT NOT NULL,
   article_price NUMERIC(10, 2),
+  cost_price NUMERIC(10, 2),
+  sale_price NUMERIC(10, 2),
+  profit NUMERIC(10, 2),
   size TEXT,
   customer_name TEXT NOT NULL,
   address TEXT NOT NULL,
@@ -148,6 +157,7 @@ CREATE TABLE IF NOT EXISTS customer_inquiries (
   is_new_customer BOOLEAN DEFAULT TRUE,
   discount_percent INT DEFAULT 0,
   is_sold BOOLEAN DEFAULT FALSE,
+  sold_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_customer_inquiries_email ON customer_inquiries (lower(email));

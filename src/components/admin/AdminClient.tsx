@@ -41,6 +41,7 @@ import { DATA_MODE, dataService } from '@/lib/data-service';
 import { LogoMark } from '@/components/LogoMark';
 import { ArticleModal, CategoryModal } from './AdminModals';
 import { formatBytes, TranslateButton, useAutoTranslate } from './HindiTranslateButton';
+import { SalesAnalytics } from './SalesAnalytics';
 
 type Tab = 'overview' | 'articles' | 'categories' | 'customers' | 'ugc' | 'gallery' | 'reviews' | 'settings';
 
@@ -288,6 +289,31 @@ export function AdminClient() {
     }
   };
 
+  const updateInlineCostPrice = async (article: Article, rawVal: string) => {
+    const trimmed = rawVal.trim();
+    const nextCost = trimmed === '' ? null : Math.max(0, Math.round(Number(trimmed)));
+    if (trimmed !== '' && !Number.isFinite(Number(trimmed))) return;
+    if ((article.cost_price ?? null) === nextCost) return;
+    try {
+      const updated = await dataService.updateArticle(article.id, { cost_price: nextCost });
+      setDb((prev) =>
+        prev
+          ? {
+              ...prev,
+              articles: prev.articles.map((a) => (a.id === article.id ? updated : a)),
+            }
+          : prev
+      );
+      showToast(
+        nextCost === null
+          ? `#${article.article_number} cost price cleared`
+          : `#${article.article_number} actual price set to ₹${nextCost.toLocaleString('en-IN')}`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update cost price');
+    }
+  };
+
   const updateInlinePrice = async (article: Article, rawVal: string) => {
     const trimmed = rawVal.trim();
     const nextPrice = trimmed === '' ? null : Math.max(0, Math.round(Number(trimmed)));
@@ -512,8 +538,9 @@ export function AdminClient() {
         body: JSON.stringify({ is_sold: nextSold }),
       });
       if (!res.ok) throw new Error('Failed to update status');
+      const updatedRow = (await res.json()) as CustomerInquiry;
       setInquiries((prev) =>
-        prev.map((item) => (item.id === row.id ? { ...item, is_sold: nextSold } : item))
+        prev.map((item) => (item.id === row.id ? updatedRow : item))
       );
       showToast(`${row.customer_name} marked as ${nextSold ? 'Sold / Delivered' : 'Just Inquiry'}`);
     } catch (err) {
@@ -931,7 +958,8 @@ export function AdminClient() {
                           <tr className="bg-background border-b border-border text-[11px] uppercase tracking-wider text-muted">
                             <th className="py-3 px-4">Article</th>
                             <th className="py-3 px-4">Category</th>
-                            <th className="py-3 px-4">Price (₹)</th>
+                            <th className="py-3 px-4">Cost (₹)</th>
+                            <th className="py-3 px-4">Selling (₹)</th>
                             <th className="py-3 px-4">Sizes</th>
                             <th className="py-3 px-4">Quick Stock</th>
                             <th className="py-3 px-4">Status</th>
@@ -971,8 +999,31 @@ export function AdminClient() {
                               </td>
                               <td className="py-3 px-4 text-xs text-muted">{categoryName(art.category_id)}</td>
                               <td className="py-3 px-4">
-                                <div className="relative w-28">
-                                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted font-semibold">
+                                <div className="relative w-24">
+                                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted font-semibold">
+                                    ₹
+                                  </span>
+                                  <input
+                                    key={`${art.id}-cost-${art.cost_price ?? ''}`}
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    defaultValue={art.cost_price ?? ''}
+                                    placeholder="Actual"
+                                    onBlur={(e) => updateInlineCostPrice(art, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    className="w-full pl-5 pr-1.5 py-1.5 rounded-lg border border-border bg-background text-xs font-medium text-primary focus:outline-none focus:ring-2 focus:ring-accent/30"
+                                    aria-label={`Actual cost for ${art.article_number}`}
+                                  />
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="relative w-24">
+                                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted font-semibold">
                                     ₹
                                   </span>
                                   <input
@@ -981,17 +1032,30 @@ export function AdminClient() {
                                     min={0}
                                     step={1}
                                     defaultValue={art.price ?? ''}
-                                    placeholder="Set price"
+                                    placeholder="Sell"
                                     onBlur={(e) => updateInlinePrice(art, e.target.value)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') {
                                         (e.target as HTMLInputElement).blur();
                                       }
                                     }}
-                                    className="w-full pl-6 pr-2 py-1.5 rounded-lg border border-border bg-surface text-xs font-semibold text-primary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
-                                    aria-label={`Price for ${art.article_number}`}
+                                    className="w-full pl-5 pr-1.5 py-1.5 rounded-lg border border-border bg-surface text-xs font-semibold text-primary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+                                    aria-label={`Selling price for ${art.article_number}`}
                                   />
                                 </div>
+                                {typeof art.cost_price === 'number' &&
+                                  typeof art.price === 'number' &&
+                                  art.price > 0 && (
+                                    <p
+                                      className={`text-[10px] font-semibold mt-0.5 ${
+                                        art.price - art.cost_price >= 0
+                                          ? 'text-emerald-700'
+                                          : 'text-rose-600'
+                                      }`}
+                                    >
+                                      Profit: ₹{(art.price - art.cost_price).toLocaleString('en-IN')}
+                                    </p>
+                                  )}
                               </td>
                               <td className="py-3 px-4 text-xs text-primary">{art.sizes.join(', ')}</td>
                               <td className="py-3 px-4">
@@ -1178,6 +1242,9 @@ export function AdminClient() {
               {/* CUSTOMERS & INQUIRIES TAB */}
               {activeTab === 'customers' && (
                 <div className="space-y-6">
+                  {/* Live Profit, Growth & Monthly/Yearly Analytics + PDF/Markdown Export */}
+                  <SalesAnalytics inquiries={inquiries} articles={db.articles} />
+
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
                       <p className="text-xs text-muted uppercase tracking-wider font-medium">Total Inquiries</p>
@@ -1256,6 +1323,7 @@ export function AdminClient() {
                               <th className="py-3 px-4">Customer</th>
                               <th className="py-3 px-4">Address &amp; PIN</th>
                               <th className="py-3 px-4">Article &amp; Size</th>
+                              <th className="py-3 px-4">Cost / Sale / Profit</th>
                               <th className="py-3 px-4">Type</th>
                               <th className="py-3 px-4">Status (Sold / Inquiry)</th>
                               <th className="py-3 px-4 text-right">Actions</th>
@@ -1293,12 +1361,63 @@ export function AdminClient() {
                                   </p>
                                   <p className="text-[11px] text-muted mt-0.5">
                                     Size: <span className="font-semibold text-primary">{row.size || 'Any'}</span>
-                                    {typeof row.article_price === 'number' && row.article_price > 0 && (
-                                      <span className="ml-2 text-accent font-semibold">
-                                        ₹{Number(row.article_price).toLocaleString('en-IN')}
-                                      </span>
-                                    )}
                                   </p>
+                                  {row.is_sold && row.sold_at && (
+                                    <p className="text-[10px] text-emerald-700 font-medium mt-0.5">
+                                      Sold:{' '}
+                                      {new Date(row.sold_at).toLocaleDateString('en-IN', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      })}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4 text-[11px] whitespace-nowrap">
+                                  {(() => {
+                                    const art = db.articles.find(
+                                      (a) =>
+                                        (row.article_id && a.id === row.article_id) ||
+                                        a.article_number.toUpperCase() === row.article_number.toUpperCase()
+                                    );
+                                    const effCost =
+                                      typeof row.cost_price === 'number'
+                                        ? row.cost_price
+                                        : typeof art?.cost_price === 'number'
+                                        ? art.cost_price
+                                        : null;
+                                    const effSale =
+                                      typeof row.sale_price === 'number'
+                                        ? row.sale_price
+                                        : typeof row.article_price === 'number'
+                                        ? Math.round(
+                                            row.article_price * (1 - Number(row.discount_percent || 0) / 100)
+                                          )
+                                        : typeof art?.price === 'number'
+                                        ? Math.round(
+                                            art.price * (1 - Number(row.discount_percent || 0) / 100)
+                                          )
+                                        : null;
+                                    const effProfit =
+                                      typeof row.profit === 'number'
+                                        ? row.profit
+                                        : effSale !== null && effCost !== null
+                                        ? effSale - effCost
+                                        : null;
+                                    return (
+                                      <div className="space-y-0.5">
+                                        <p className="text-muted">
+                                          Cost: <span className="text-primary font-medium">{effCost !== null ? `₹${Math.round(effCost).toLocaleString('en-IN')}` : '—'}</span>
+                                        </p>
+                                        <p className="text-muted">
+                                          Sale: <span className="text-accent font-semibold">{effSale !== null ? `₹${Math.round(effSale).toLocaleString('en-IN')}` : '—'}</span>
+                                        </p>
+                                        <p className={effProfit !== null && effProfit < 0 ? 'text-rose-600 font-bold' : 'text-emerald-700 font-bold'}>
+                                          Profit: {effProfit !== null ? `₹${Math.round(effProfit).toLocaleString('en-IN')}` : '—'}
+                                        </p>
+                                      </div>
+                                    );
+                                  })()}
                                 </td>
                                 <td className="py-3.5 px-4">
                                   {row.is_new_customer && row.discount_percent > 0 ? (

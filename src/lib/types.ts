@@ -24,6 +24,7 @@ export interface Article {
   fit_or_type: string;
   sizes: string[];
   quantity: number;
+  cost_price?: number | null;
   price?: number | null;
   hide_quantity?: boolean;
   image_url: string;
@@ -89,6 +90,9 @@ export interface CustomerInquiry {
   article_number: string;
   article_title: string;
   article_price?: number | null;
+  cost_price?: number | null;
+  sale_price?: number | null;
+  profit?: number | null;
   size?: string | null;
   customer_name: string;
   address: string;
@@ -97,6 +101,7 @@ export interface CustomerInquiry {
   is_new_customer: boolean;
   discount_percent: number;
   is_sold: boolean;
+  sold_at?: string | null;
   created_at?: string;
 }
 

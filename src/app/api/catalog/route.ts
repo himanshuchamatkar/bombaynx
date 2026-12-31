@@ -1,11 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { isRequestAuthorized } from '@/lib/admin-auth';
 import { readLocalDb } from '@/lib/local-store';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase';
 import type { Article, Category, GalleryItem, Review, ShopSettings, UgcVideo } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+function stripCostPrices(articles: Article[], includePrivate: boolean): Article[] {
+  if (includePrivate) return articles;
+  return articles.map(({ cost_price: _private, ...pub }) => {
+    void _private;
+    return pub;
+  });
+}
+
+export async function GET(req: NextRequest) {
+  const isAdmin = isRequestAuthorized(req);
+
   if (isSupabaseConfigured()) {
     const [categories, articles, gallery_items, reviews, settingsArr, ugc_videos] =
       await Promise.all([
@@ -20,7 +31,7 @@ export async function GET() {
       ]);
     return NextResponse.json({
       categories,
-      articles,
+      articles: stripCostPrices(articles, isAdmin),
       gallery_items,
       reviews,
       shop_settings: settingsArr[0],
@@ -33,6 +44,7 @@ export async function GET() {
   return NextResponse.json({
     ...db,
     categories: sortedCategories,
+    articles: stripCostPrices(db.articles, isAdmin),
     ugc_videos: db.ugc_videos ?? [],
   });
 }

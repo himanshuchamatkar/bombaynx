@@ -16,12 +16,22 @@ async function loadData(): Promise<Pick<LocalDatabase, 'categories' | 'articles'
       supabaseRest<Article[]>('articles?order=created_at.desc'),
       supabaseRest<ShopSettings[]>('shop_settings?id=eq.1'),
     ]);
-    return { categories, articles, shop_settings: settingsArr[0] };
+    return {
+      categories,
+      articles: articles.map(({ cost_price: _private, ...pub }) => {
+        void _private;
+        return pub;
+      }),
+      shop_settings: settingsArr[0],
+    };
   }
   const db = readLocalDb();
   return {
     categories: db.categories,
-    articles: db.articles,
+    articles: db.articles.map(({ cost_price: _private, ...pub }) => {
+      void _private;
+      return pub;
+    }),
     shop_settings: db.shop_settings,
   };
 }

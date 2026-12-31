@@ -59,6 +59,7 @@ export async function PATCH(
     };
     if (body.article_number) patch.article_number = body.article_number.trim().toUpperCase();
     if (body.quantity !== undefined) patch.quantity = Math.max(0, Number(body.quantity));
+    if (body.cost_price !== undefined) patch.cost_price = normalizePrice(body.cost_price);
     if (body.price !== undefined) patch.price = normalizePrice(body.price);
     if (body.hide_quantity !== undefined) patch.hide_quantity = Boolean(body.hide_quantity);
     if (Array.isArray(body.gallery_urls)) {
@@ -117,6 +118,8 @@ export async function PATCH(
     id: prev.id,
     article_number: nextNum,
     quantity: body.quantity !== undefined ? Math.max(0, Number(body.quantity)) : prev.quantity,
+    cost_price:
+      body.cost_price !== undefined ? normalizePrice(body.cost_price) : prev.cost_price,
     price: body.price !== undefined ? normalizePrice(body.price) : prev.price,
     hide_quantity:
       body.hide_quantity !== undefined ? Boolean(body.hide_quantity) : prev.hide_quantity,

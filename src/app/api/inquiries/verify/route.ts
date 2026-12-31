@@ -111,23 +111,68 @@ export async function POST(req: NextRequest) {
       const isNewCustomer = !priorSold || priorSold.length === 0;
       const discountPercent = isNewCustomer && discountEnabled ? configuredPct : 0;
 
-      const [saved] = await supabaseAdmin<CustomerInquiry[]>('customer_inquiries', {
-        method: 'POST',
-        body: JSON.stringify({
-          article_id: body.articleId || null,
-          article_number: articleNumber,
-          article_title: articleTitle,
-          article_price: articlePrice,
-          size,
-          customer_name: customerName,
-          address,
-          pincode,
-          email,
-          is_new_customer: isNewCustomer,
-          discount_percent: discountPercent,
-          is_sold: false,
-        }),
-      });
+      // Snapshot article actual/cost price & final sale price for accurate profit reporting
+      let costPrice: number | null = null;
+      if (body.articleId) {
+        try {
+          const artRows = await supabaseAdmin<{ cost_price?: number | null }[]>(
+            `articles?id=eq.${body.articleId}&select=cost_price`
+          );
+          const rawCost = artRows?.[0]?.cost_price;
+          if (rawCost !== null && rawCost !== undefined && Number.isFinite(Number(rawCost))) {
+            costPrice = Number(rawCost);
+          }
+        } catch {
+          // Ignore if cost_price column not created yet
+        }
+      }
+      const salePrice =
+        articlePrice !== null
+          ? Math.round(articlePrice * (1 - discountPercent / 100))
+          : null;
+      const profit =
+        salePrice !== null && costPrice !== null
+          ? Math.round((salePrice - costPrice) * 100) / 100
+          : null;
+
+      const payload: Record<string, unknown> = {
+        article_id: body.articleId || null,
+        article_number: articleNumber,
+        article_title: articleTitle,
+        article_price: articlePrice,
+        cost_price: costPrice,
+        sale_price: salePrice,
+        profit,
+        size,
+        customer_name: customerName,
+        address,
+        pincode,
+        email,
+        is_new_customer: isNewCustomer,
+        discount_percent: discountPercent,
+        is_sold: false,
+        sold_at: null,
+      };
+
+      let savedRows: CustomerInquiry[] = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          savedRows = await supabaseAdmin<CustomerInquiry[]>('customer_inquiries', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          break;
+        } catch (innerErr) {
+          const m = innerErr instanceof Error ? innerErr.message : '';
+          const col = m.match(/Could not find the '([^']+)' column/);
+          if (col && col[1] in payload) {
+            delete payload[col[1]];
+            continue;
+          }
+          throw innerErr;
+        }
+      }
+      const saved = savedRows[0];
 
       return NextResponse.json(
         {
@@ -167,12 +212,33 @@ export async function POST(req: NextRequest) {
     Math.max(0, Math.round(localSettings.first_order_discount_percent ?? 10))
   );
   const discountPercent = isNewCustomer && discountEnabled ? configuredPct : 0;
+  const localArt = readLocalDb().articles.find(
+    (a) =>
+      (body.articleId && a.id === body.articleId) ||
+      a.article_number.toUpperCase() === articleNumber.toUpperCase()
+  );
+  const costPrice =
+    typeof localArt?.cost_price === 'number' && Number.isFinite(localArt.cost_price)
+      ? localArt.cost_price
+      : null;
+  const salePrice =
+    articlePrice !== null
+      ? Math.round(articlePrice * (1 - discountPercent / 100))
+      : null;
+  const profit =
+    salePrice !== null && costPrice !== null
+      ? Math.round((salePrice - costPrice) * 100) / 100
+      : null;
+
   const saved: CustomerInquiry = {
     id: makeId('inq'),
     article_id: body.articleId || null,
     article_number: articleNumber,
     article_title: articleTitle,
     article_price: articlePrice,
+    cost_price: costPrice,
+    sale_price: salePrice,
+    profit,
     size,
     customer_name: customerName,
     address,
@@ -181,6 +247,7 @@ export async function POST(req: NextRequest) {
     is_new_customer: isNewCustomer,
     discount_percent: discountPercent,
     is_sold: false,
+    sold_at: null,
     created_at: new Date().toISOString(),
   };
   all.unshift(saved);

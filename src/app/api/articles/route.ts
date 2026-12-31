@@ -22,13 +22,22 @@ function stripMissingColumn(payload: Record<string, unknown>, message: string): 
   return false;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const isAdmin = isRequestAuthorized(req);
+  const redact = (rows: Article[]) =>
+    isAdmin
+      ? rows
+      : rows.map(({ cost_price: _private, ...pub }) => {
+          void _private;
+          return pub;
+        });
+
   if (isSupabaseConfigured()) {
     const rows = await supabaseAdmin<Article[]>('articles?order=created_at.desc');
-    return NextResponse.json(rows);
+    return NextResponse.json(redact(rows));
   }
   const db = readLocalDb();
-  return NextResponse.json(db.articles);
+  return NextResponse.json(redact(db.articles));
 }
 
 export async function POST(req: NextRequest) {
@@ -47,6 +56,7 @@ export async function POST(req: NextRequest) {
     ? [...new Set(body.gallery_urls.map((u) => u.trim()).filter(Boolean))]
     : [];
   const price = normalizePrice(body.price);
+  const costPrice = normalizePrice(body.cost_price);
   const hideQuantity = Boolean(body.hide_quantity);
 
   if (isSupabaseConfigured()) {
@@ -58,6 +68,7 @@ export async function POST(req: NextRequest) {
       fit_or_type: body.fit_or_type?.trim() || '',
       sizes: Array.isArray(body.sizes) ? body.sizes.filter(Boolean) : [],
       quantity: Math.max(0, Number(body.quantity ?? 0)),
+      cost_price: costPrice,
       price,
       hide_quantity: hideQuantity,
       image_url: body.image_url?.trim() || '/images/cat-formal-casual.webp',
@@ -102,6 +113,7 @@ export async function POST(req: NextRequest) {
     fit_or_type: body.fit_or_type?.trim() || '',
     sizes: Array.isArray(body.sizes) ? body.sizes.filter(Boolean) : [],
     quantity: Math.max(0, Number(body.quantity ?? 0)),
+    cost_price: costPrice,
     price,
     hide_quantity: hideQuantity,
     image_url: body.image_url?.trim() || '/images/cat-formal-casual.webp',

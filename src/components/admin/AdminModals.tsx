@@ -23,6 +23,11 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
   const [fitOrType, setFitOrType] = useState(article?.fit_or_type ?? '');
   const [sizesStr, setSizesStr] = useState(article?.sizes?.join(', ') ?? 'M, L, XL');
   const [quantity, setQuantity] = useState(article?.quantity ?? 10);
+  const [costPriceStr, setCostPriceStr] = useState(
+    article?.cost_price !== null && article?.cost_price !== undefined
+      ? String(article.cost_price)
+      : ''
+  );
   const [priceStr, setPriceStr] = useState(
     article?.price !== null && article?.price !== undefined ? String(article.price) : ''
   );
@@ -116,6 +121,10 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
             .map((s) => s.trim())
             .filter(Boolean),
           quantity: Math.max(0, Number(quantity) || 0),
+          cost_price:
+            costPriceStr.trim() !== '' && Number(costPriceStr) >= 0
+              ? Number(costPriceStr)
+              : null,
           price:
             priceStr.trim() !== '' && Number(priceStr) >= 0
               ? Number(priceStr)
@@ -290,17 +299,43 @@ export function ArticleModal({ article, categories, onClose, onSave }: ArticleMo
             </div>
             <div>
               <label className="block text-xs font-semibold text-primary mb-1">
-                Price (₹) <span className="font-normal text-muted">(optional)</span>
+                Actual / Cost Price (₹) <span className="font-normal text-muted">(private)</span>
               </label>
               <input
                 type="number"
                 min={0}
                 step="1"
-                value={priceStr}
-                onChange={(e) => setPriceStr(e.target.value)}
-                placeholder="e.g. 1299"
+                value={costPriceStr}
+                onChange={(e) => setCostPriceStr(e.target.value)}
+                placeholder="e.g. 800"
                 className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
+            </div>
+            <div className="sm:col-span-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[160px]">
+                  <label className="block text-xs font-semibold text-primary mb-1">
+                    Selling Price (₹) <span className="font-normal text-muted">(shown on website)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={priceStr}
+                    onChange={(e) => setPriceStr(e.target.value)}
+                    placeholder="e.g. 1299"
+                    className="w-full px-3.5 py-2 rounded-xl border border-border text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
+                  />
+                </div>
+                {costPriceStr.trim() !== '' && priceStr.trim() !== '' && (
+                  <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
+                    Profit: ₹{(Number(priceStr) - Number(costPriceStr)).toLocaleString('en-IN')}{' '}
+                    {Number(priceStr) > 0
+                      ? `(${Math.round(((Number(priceStr) - Number(costPriceStr)) / Number(priceStr)) * 100)}%)`
+                      : ''}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
